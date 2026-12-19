@@ -11,17 +11,22 @@ using Vm = VmChat;
 [Doc("""
 對話區視圖：消息流、工具卡片、輸入區。
 
-*版面*：上列是可虛擬化的消息清單（吃掉剩餘高度），下列是固定高度感的輸入區。
-清單本身用 `ListBox`，它的內部 `ScrollViewer` 就是虛擬化的滾動容器；
+*版面*：上列是消息清單（吃掉剩餘高度），下列是固定高度感的輸入區。
+清單本身用 `ListBox`，它的內部 `ScrollViewer` 就是滾動容器；
 工具卡片的參數／結果與多行輸入框各自再套一層 `ScrollViewer`，
 故「內容再長」與「卡片內再長」都有得滾，不會出現看得到卻捲不動的區塊。
 
-*串流*：文字增量只改助手氣泡的 `Text`，不重建控件樹；消息清單只在新增一項時變動，
-虛擬化容器會回收，長對話不會把整個控件樹撐大。
+*清單不用虛擬化面板*：`VirtualizingStackPanel` 在展開／收起改變單項高度時，會用新的
+平均高度重估未實現項目的座標；同一個 `ScrollViewer.Offset` 下標頭仍會跳走，導致
+同座標第二次點擊落到別的控件（headless probe 已重現）。改用 `StackPanel` 換取位置穩定。
+代價是長會話一次建立全部訊息容器：換來可預測的展開位置；若日後要恢復虛擬化，
+必須先有能固定錨點或保留內容座標的自訂面板，不能只關 `BringIntoViewOnFocusChange`。
 
-*位置穩定*：清單內展開／收起按鈕取得焦點時，不讓內層 ScrollViewer 的
-`BringIntoViewOnFocusChange` 把該列捲走；這個開關必須設在實際的內層 ScrollViewer
-（不是 ListBox）上，否則同一個滑鼠位置第二次點擊會落到別的控件。
+*串流*：文字增量只改助手氣泡的 `Text`，不重建控件樹；消息清單只在新增一項時變動。
+
+*位置穩定*：除上述面板外，內層 ScrollViewer 的
+`BringIntoViewOnFocusChange` 也要關掉（必須設在實際 ScrollViewer，不是 ListBox），
+作為焦點捲動的防線；但實測真正的主因是虛擬化面板的高度重估，兩者都要處理。
 
 *與 Vm 的分工*：視圖只做「控件、事件、把 UI 線程調度器交給 Vm」；
 哪些事件變成哪種氣泡、什麼時候可以發送，全在 `VmChat` 裡。
@@ -34,7 +39,7 @@ public partial class ViewChat : AppViewBase<Vm> {
 	[Doc("根容器：消息流／輸入區。")]
 	public StackGrid Root = new(IsRow: true);
 
-	[Doc("消息流清單；虛擬化由它的內部 ScrollViewer 提供。")]
+	[Doc("消息流清單；內部 ScrollViewer 提供滾動，清單本身用非虛擬化 StackPanel 換取展開位置穩定。")]
 	public ListBox? _ListTranscript;
 
 	[Doc("已設定好的實際內層 ScrollViewer；用來避免重複掛 ScrollChanged 與重複設焦點捲動開關。")]
@@ -70,7 +75,7 @@ public partial class ViewChat : AppViewBase<Vm> {
 	[Doc("建立消息流區塊。")]
 	public partial Control MkTranscript(Vm Vm);
 
-	[Doc("消息流清單本體：樣式、模板、虛擬化與選中清理。")]
+	[Doc("消息流清單本體：樣式、模板、面板與選中清理。")]
 	private partial ListBox MkTranscriptList(Vm Vm);
 
 	[Doc("把消息清單的滾動容器與「是否停在底部」追蹤掛上。")]

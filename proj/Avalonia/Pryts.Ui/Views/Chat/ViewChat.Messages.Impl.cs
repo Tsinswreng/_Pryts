@@ -115,6 +115,11 @@ public partial class ViewChat {
 			Padding = new Thickness(0),
 			// 選中一則訊息沒有語義；稍後把選中項清掉，避免整列反白。
 			SelectionMode = SelectionMode.Single,
+			// 不用 VirtualizingStackPanel：真實 headless probe 證實，展開／收起改變單項高度後，
+			// 它會用新的平均高度重估尚未實現項的座標（同一個 Scroll.Offset 下 item 的 content Y
+			// 也會變），標頭因此跳走，第二次點擊就落到別的控件。對話區改用非虛擬化 StackPanel
+			// 換取位置穩定；代價是長會話會一次建立全部項目容器（見類文檔的取捨說明）。
+			ItemsPanel = new FuncTemplate<Panel?>(() => new StackPanel()),
 		};
 		list.Classes.Add(Cls.Transcript);
 		_ListTranscript = list;
@@ -140,7 +145,7 @@ public partial class ViewChat {
 
 		list.ItemsSource(Vm, x => x.Items);
 		list.ItemTemplate(new FuncDataTemplate<VmChatItem>((Item, _) => {
-			// 虛擬化回收容器時模板會被以 null 呼叫；判空後回 null 是約定。
+			// 容器建立／回收時模板可能被以 null 呼叫；判空後回 null 是約定。
 			if (Item is null) {
 				return null;
 			}
@@ -207,7 +212,7 @@ public partial class ViewChat {
 			VmChatErrItem => new Thickness(16, 6, 16, 6),
 			_ => new Thickness(16, 2, 16, 2),
 		};
-		// 每項自帶上下間距；外層不再加 Margin，虛擬化時才不會出現雙倍間距。
+		// 每項自帶上下間距；外層不再加 Margin，容器重排時才不會出現雙倍間距。
 		var box = new Border {
 			Margin = margin,
 			MaxWidth = ChatStyles.ContentMaxWidth,
@@ -586,7 +591,7 @@ public partial class ViewChat {
 		if (!_AtBottom) {
 			return;
 		}
-		// ScrollIntoView 會讓虛擬化面板把目標項實體化並滾到可見位置。
+		// ScrollIntoView 會讓清單把目標項捲到可見位置。
 		list.ScrollIntoView(Vm.Items[^1]);
 	}
 
