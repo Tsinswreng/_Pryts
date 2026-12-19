@@ -2,6 +2,7 @@ namespace Pryts.Ui.Views.Chat;
 
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using LiveMarkdown.Avalonia;
 using Pryts.Client.Infra.Tools;
 using Tsinswreng.CsCore;
 
@@ -217,7 +218,9 @@ public partial class VmChatAssistantItem : VmChatItem {
 	public str Text {
 		get;
 		set {
+			var Previous = field ?? "";
 			if (SetProperty(ref field, value)) {
+				SyncMarkdownBuilder(Previous, field ?? "");
 				OnPropertyChanged(nameof(DisplayText));
 				OnPropertyChanged(nameof(WrappedText));
 				OnPropertyChanged(nameof(HasBody));
@@ -227,6 +230,17 @@ public partial class VmChatAssistantItem : VmChatItem {
 			}
 		}
 	} = "";
+
+	[Doc($$"""
+	助手正文的 Markdown 串流來源；{{nameof(MarkdownRenderer)}} 直接綁這一個。
+	*為何不每次重建*: 每個助手項目持有自己的 {{nameof(ObservableStringBuilder)}}，
+	{{nameof(Text)}} 的增量追加會轉成 {{nameof(ObservableStringBuilder.Append)}}，
+	渲染器只重建受影響的 Markdown 節點；整段覆寫（歷史回覆／重新生成）才 Clear 後重填。
+	""")]
+	public partial ObservableStringBuilder MarkdownBuilder { get; }
+
+	[Doc("把 Text 的變更同步進 MarkdownBuilder：前綴延長走增量 Append，其餘（截斷／換整段）重填。")]
+	private partial void SyncMarkdownBuilder(str Previous, str Value);
 
 	[Doc("思考內容；供應商沒給時為空。")]
 	public str Thinking {

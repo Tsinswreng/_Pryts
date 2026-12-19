@@ -57,6 +57,11 @@
 			 發佈新套件後可換回 PackageReference。 -->
 		<ProjectReference Include="$(TswgLibsDir)Avln.Grid/proj/Tsinswreng.Avln.Grid/Tsinswreng.Avln.Grid.csproj" />
 
+		<!-- 助手正文的即時 Markdown 渲染（純 C# 載入套件內嵌 Styles／Defaults，不用 axaml）。
+			 3.2.0 才有 net11.0 目標並支援 Avalonia 12；高亮語法由 App.Initialize 明確關閉，
+			 避免 TextMateSharp／Onigwrap 的原生庫在 AOT／Browser／Android 上被觸發。 -->
+		<PackageReference Include="LiveMarkdown.Avalonia" Version="3.2.0" />
+
 		<!-- ObservableObject／SetProperty：Vm 的屬性通知。 -->
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 
@@ -74,6 +79,11 @@
 		<!-- 共享契約與遠程客戶端；本地後端（Pryts.Biz.LocalClient）由各本地入口宿主自行引用。 -->
 		<ProjectReference Include="$(MSBuildThisFileDirectory)../Pryts.Client/Pryts.Client.csproj" />
 		<ProjectReference Include="$(MSBuildThisFileDirectory)../Pryts.Client.Net/Pryts.Client.Net.csproj" />
+
+		<!-- StyleInclude／ResourceInclude 以 C# 動態載入 LiveMarkdown 套件內嵌的已編譯 XAML；
+			 這些 XAML 載入類別沒有靜態引用，裁剪／NativeAOT 會將它們移除而在執行期報
+			 「No precompiled XAML found」。保留整個套件組件（已實測 Windows NativeAOT 通過）。 -->
+		<TrimmerRootAssembly Include="LiveMarkdown.Avalonia" />
 	</ItemGroup>
 
 </Project>

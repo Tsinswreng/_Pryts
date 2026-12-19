@@ -22,6 +22,7 @@ public partial class TestVmChat {
 		this.AddTestCase(nameof(Chat_Assistant_ThinkingPreviewIncremental), Chat_Assistant_ThinkingPreviewIncremental!);
 		this.AddTestCase(nameof(Chat_Assistant_ThinkingStreamingPreview), Chat_Assistant_ThinkingStreamingPreview!);
 		this.AddTestCase(nameof(Chat_Assistant_ThinkingTailChunkAndWidth), Chat_Assistant_ThinkingTailChunkAndWidth!);
+		this.AddTestCase(nameof(Chat_Assistant_MarkdownBuilderSync), Chat_Assistant_MarkdownBuilderSync!);
 		this.AddTestCase(nameof(Chat_TranscriptScrollPolicy_DisablesFocusBringIntoView), Chat_TranscriptScrollPolicy_DisablesFocusBringIntoView!);
 		this.AddTestCase(nameof(Chat_ImageSniff_RecognizesMagicBytes), Chat_ImageSniff_RecognizesMagicBytes!);
 	}
@@ -315,6 +316,39 @@ public partial class TestVmChat {
 		T(Card.ResultExpanded, "切換後結果應展開");
 		Card.ToggleArgs();
 		T(!Card.ArgsExpanded, "再切換一次應回到收起");
+		return NIL;
+	}
+
+	public partial async Task<nil> Chat_Assistant_MarkdownBuilderSync(obj? O) {
+		var T = Assert.IsTrue;
+
+		// 1: 串流增量：每次 AppendText 延長 Text，builder 只做一次 Append（版本 +1），不是整份重建。
+		var Item = new VmChatAssistantItem();
+		T(Item.MarkdownBuilder.Length == 0, "初始 MarkdownBuilder 應為空");
+		Item.AppendText("# 標題\n\n");
+		Item.AppendText("**粗體** 與 `code`");
+		T(Item.MarkdownBuilder.ToString() == Item.Text, "builder 內容應與 Text 同步");
+		var Before = Item.MarkdownBuilder.Version;
+		Item.AppendText("\n\n```csharp\nvar x = 1;\n```");
+		T(
+			Item.MarkdownBuilder.Version == Before + 1,
+			$"增量追加應只 Append 一次，版本從 {Before} 到 {Item.MarkdownBuilder.Version}"
+		);
+		T(Item.MarkdownBuilder.ToString() == Item.Text, "追加後 builder 內容應與 Text 同步");
+
+		// 2: 歷史回放／完整回覆覆蓋：初始化時 Text 一次帶入，builder 重填。
+		var History = new VmChatAssistantItem {
+			Text = "# 歷史\n\n| A | B |\n|---|---|\n| 1 | 2 |",
+		};
+		T(History.MarkdownBuilder.ToString() == History.Text, "歷史訊息載入後 builder 應有完整內容");
+
+		// 3: 重新生成／截斷：builder 清空後重填；清空成空字串也要同步。
+		History.Text = "較短的回覆";
+		T(History.MarkdownBuilder.ToString() == "較短的回覆", "整段覆寫後 builder 應同步新內容");
+		History.Text = "";
+		T(History.MarkdownBuilder.Length == 0, "清空 Text 後 builder 也應為空");
+		History.Text = "最後";
+		T(History.MarkdownBuilder.ToString() == "最後", "清空後重填應恢復同步");
 		return NIL;
 	}
 }

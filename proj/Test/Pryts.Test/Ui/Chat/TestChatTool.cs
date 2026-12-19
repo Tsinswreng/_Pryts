@@ -33,6 +33,9 @@ public partial class TestVmChat {
 	[Doc("思考尾部快取處理跨 chunk 粗體記號；最後一行超寬時保留最新尾端並加省略號前綴。")]
 	public partial Task<nil> Chat_Assistant_ThinkingTailChunkAndWidth(obj? O);
 
+	[Doc("助手正文的 MarkdownBuilder 與 Text 同步：串流追加走增量 Append，歷史／覆寫重填。")]
+	public partial Task<nil> Chat_Assistant_MarkdownBuilderSync(obj? O);
+
 	[Doc("消息流內層 ScrollViewer 的焦點變更自動 BringIntoView 必須關閉，避免點切換控件後被捲走。")]
 	public partial Task<nil> Chat_TranscriptScrollPolicy_DisablesFocusBringIntoView(obj? O);
 

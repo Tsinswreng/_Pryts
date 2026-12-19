@@ -3,9 +3,13 @@ namespace Pryts.Ui;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
+using LiveMarkdown.Avalonia;
 using Pryts.Ui.Infra.Shell;
 using Pryts.Ui.Views.Main;
+using System.Diagnostics.CodeAnalysis;
 
 public partial class App{
 
@@ -26,9 +30,31 @@ public partial class App{
 		return Factory.MkDialog(Content);
 	}
 
+	[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "LiveMarkdown.Avalonia 由 Directory.Build.props 的 TrimmerRootAssembly 保留；已用 Windows NativeAOT 實測載入其 Styles／Defaults 成功。")]
 	public override partial void Initialize(){
 		// 純 C# 掛主題，取代 Avalonia 模板的 App.axaml（本專案不建任何 .axaml）。
 		Styles.Add(new FluentTheme());
+
+		// 助手正文的 Markdown 樣式：套件只發佈內嵌的已編譯資源、沒有任何可直接複製的 .axaml 檔。
+		// 先觸碰套件型別以確保其組件已載入（AvaloniaXamlLoader 由已載入組件尋找這些資源），
+		// 再用 C# StyleInclude／ResourceInclude 載入；此路徑標了 RequiresUnreferencedCode，
+		// 故以 TrimmerRootAssembly 保留整個套件（見 ../Directory.Build.props）並在此明確壓抑警告。
+		_ = typeof(MarkdownRenderer);
+		Styles.Add(new StyleInclude(new Uri("avares://LiveMarkdown.Avalonia/")) {
+			Source = new Uri("avares://LiveMarkdown.Avalonia/Styles.axaml"),
+		});
+		Resources.MergedDictionaries.Add(new ResourceInclude(new Uri("avares://LiveMarkdown.Avalonia/")) {
+			Source = new Uri("avares://LiveMarkdown.Avalonia/Defaults.axaml"),
+		});
+
+		// 明確關閉自動語法高亮（預設 true）：其餘排版、表格、程式碼區塊外框仍由套件樣式呈現，
+		// 但不初始化 TextMateSharp／呼叫 Onigwrap 原生庫（Browser／Android 沒有該原生依賴，
+		// NativeAOT 也少一組 P/Invoke）；若使用者要求完整高亮再另案評估。
+		Styles.Add(new Style(selector => selector.OfType<CodeBlock>()) {
+			Setters = {
+				new Setter(CodeBlock.AutoSyntaxHighlightProperty, false),
+			},
+		});
 	}
 
 	public override partial void OnFrameworkInitializationCompleted(){

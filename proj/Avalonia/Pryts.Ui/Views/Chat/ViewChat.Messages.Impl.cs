@@ -15,6 +15,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Avalonia.Platform.Storage;
+using LiveMarkdown.Avalonia;
 using Pryts.Core.Llm;
 using Tsinswreng.Avln.Grid;
 
@@ -376,12 +377,12 @@ public partial class ViewChat {
 		var stack = new StackPanel { Spacing = 2 };
 		stack.Children(MkThinking(Item));
 
-		var text = new SelectableTextBlock {
-			TextWrapping = TextWrapping.Wrap,
-			FontSize = AppTheme.FontNormal,
-			Foreground = AppTheme.TextPrimary,
+		// 只改助手正文為 MarkdownRenderer；思考列／工具行／操作列原樣。
+		// 串流來源是項目持有的 ObservableStringBuilder：增量追加時渲染器只更新受影響節點，
+		// 歷史回放與重新建立視圖時同一份 builder 已含完整正文。
+		var text = new MarkdownRenderer {
+			MarkdownBuilder = Item.MarkdownBuilder,
 		};
-		text.Text(Item, x => x.WrappedText);
 		// 沒有正文時不要留一個空行的高度; 只在真的有文字時才佔位。
 		text.IsVisible(Item, x => x.HasBody);
 

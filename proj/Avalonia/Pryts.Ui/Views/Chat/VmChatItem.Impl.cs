@@ -1,6 +1,7 @@
 namespace Pryts.Ui.Views.Chat;
 
 using Avalonia.Media;
+using LiveMarkdown.Avalonia;
 using Pryts.Client.Infra.Tools;
 using Pryts.Ui.Infra;
 using Tsinswreng.CsCore;
@@ -51,6 +52,28 @@ public partial class VmChatUserItem {
 public partial class VmChatAssistantItem {
 	public partial VmChatAssistantItem() {
 		Kind = EChatItemKind.Assistant;
+	}
+
+	[Doc("助手正文的 Markdown 串流建構器；與項目同壽命，跨視圖重建仍保留內容。")]
+	readonly ObservableStringBuilder _MarkdownBuilder = new();
+
+	public partial ObservableStringBuilder MarkdownBuilder => _MarkdownBuilder;
+
+	private partial void SyncMarkdownBuilder(str Previous, str Value) {
+		// 1: 串流／追加：新文字只是舊文字延長，只把新增片段送進 builder，
+		//    讓 MarkdownRenderer 走增量更新而不是整份重解析。
+		if (Value.StartsWith(Previous, StringComparison.Ordinal)) {
+			if (Value.Length > Previous.Length) {
+				MarkdownBuilder.Append(Value[Previous.Length..]);
+			}
+			return;
+		}
+
+		// 2: 歷史回覆、重新生成或截斷把整段換掉：builder 沒有 SetText，只能清空再重填。
+		MarkdownBuilder.Clear();
+		if (Value.Length > 0) {
+			MarkdownBuilder.Append(Value);
+		}
 	}
 
 	public partial str StreamingMark {
