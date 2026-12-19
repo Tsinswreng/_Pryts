@@ -2,12 +2,10 @@ namespace Pryts.Ui.Views.Main;
 
 using Pryts.Client.Infra.Cfg;
 using Pryts.Core.Session;
+using Tsinswreng.CsCfg;
 
 // 統計與配額（第三實現塊）：增量累計（效-7），顯示刷新與數據累加分離。
 public partial class VmMain {
-	[Doc("狀態列刷新是否正在跑；避免定時器與選中變更重疊。")]
-	bool StatsBusy;
-
 	str TurnStepsField = Todo.I18n("0 輪 0 步 · 0 tok/s");
 	public partial str TurnStepsText => TurnStepsField;
 
@@ -55,21 +53,21 @@ public partial class VmMain {
 	}
 
 	public partial void ConfirmQuota() {
-		var Value = Math.Clamp(QuotaLimitDraft, 0, 999);
+		var value = Math.Clamp(QuotaLimitDraft, 0, 999);
 		try {
-			if (AppCfg.Inst.Writable is null) {
+			if (CfgAccessor is null || CfgAccessor.Writable is null) {
 				StatusText = Todo.I18n("未就緒：配置沒有可寫源，配額未保存");
 				return;
 			}
-			AppCfg.Inst.SetNoSave(KeysAppCfg.SubagentMaxPerSess, Value);
+			CfgAccessor.SetNoSave(KeysAppCfg.SubagentMaxPerSess, value);
 			// 異步保存：UI 線程上不做同步檔案 IO。
-			Fire(AppCfg.Inst.Save(default));
-			QuotaLimitField = Value;
-			QuotaLimitDraft = Value;
+			Fire(CfgAccessor.Save(default));
+			QuotaLimitField = value;
+			QuotaLimitDraft = value;
 			OnPropertyChanged(nameof(QuotaText));
-			StatusText = Todo.I18n($"配額已更新：{Value}");
-		} catch (Exception Ex) {
-			StatusText = Todo.I18n($"配額保存失敗：{Ex.Message}");
+			StatusText = Todo.I18n($"配額已更新：{value}");
+		} catch (Exception ex) {
+			StatusText = Todo.I18n($"配額保存失敗：{ex.Message}");
 		}
 	}
 
@@ -114,24 +112,25 @@ public partial class VmMain {
 	public partial void RefreshStats() {
 		// 只刷顯示：數據已由 FeedStat 增量維護，這裏不再讀日誌。
 		// 子智能體計數走清單（List 之後 Sessions 是現成數據），配額走配置。
-		var Sess = SelectedSession;
-		var Seconds = Math.Max(1.0, (StatLastTs - StatFirstTs) / 1000.0);
-		var Tps = StatOutTokens / Seconds;
-		TurnStepsField = Todo.I18n($"{StatTurns} 輪 {StatSteps} 步 · {Tps:0} tok/s");
-		var CacheRate = StatInTokens > 0 ? StatCacheTokens * 100.0 / StatInTokens : 0;
-		UsageField = Todo.I18n($"{FmtTokens(StatInTokens + StatOutTokens)} tok · 緩存命中 {CacheRate:0}%");
+		var sess = SelectedSession;
+		var seconds = Math.Max(1.0, (StatLastTs - StatFirstTs) / 1000.0);
+		var tps = StatOutTokens / seconds;
+		TurnStepsField = Todo.I18n($"{StatTurns} 輪 {StatSteps} 步 · {tps:0} tok/s");
+		var cacheRate = StatInTokens > 0 ? StatCacheTokens * 100.0 / StatInTokens : 0;
+		UsageField = Todo.I18n($"{FmtTokens(StatInTokens + StatOutTokens)} tok · 緩存命中 {cacheRate:0}%");
 		// 2-15: 上下文窗口改從配置鍵取（與 ACP 同源），不再用 AppTheme 的硬編碼常量。
-		var Window = Math.Max(1L, AppCfg.Inst.Get(KeysAppCfg.ContextWindow));
-		var Pct = Math.Clamp(StatLastIn * 100.0 / Window, 0, 100);
-		ContextPercentField = Pct;
-		ContextField = $"{Pct:0}%";
+		var cfgReader = Cfg ?? (ICfgReader?)CfgAccessor ?? new LayeredCfgAccessor();
+		var window = Math.Max(1L, cfgReader.Get(KeysAppCfg.ContextWindow));
+		var pct = Math.Clamp(StatLastIn * 100.0 / window, 0, 100);
+		ContextPercentField = pct;
+		ContextField = $"{pct:0}%";
 		NotifyMetrics();
 
-		QuotaLimitField = Math.Max(0, AppCfg.Inst.Get(KeysAppCfg.SubagentMaxPerSess));
-		if (Sess is not null) {
+		QuotaLimitField = Math.Max(0, cfgReader.Get(KeysAppCfg.SubagentMaxPerSess));
+		if (sess is not null) {
 			// 測-4: 子智能體計數接真實數據（ParentId 指向當前會話的清單項總數），
 			// 與配額口徑一致；膠囊不再是恆 0 的佔位。
-			SubagentCount = Sessions.Count(M => string.Equals(M.ParentId, Sess.Id, StringComparison.Ordinal));
+			SubagentCount = Sessions.Count(m => string.Equals(m.ParentId, sess.Id, StringComparison.Ordinal));
 			QuotaUsedField = SubagentCount;
 		} else {
 			SubagentCount = 0;

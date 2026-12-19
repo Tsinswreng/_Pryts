@@ -30,6 +30,21 @@ public partial class SvcAgent {
 		this.ModelCaps = ModelCaps;
 		// 默認裝上真的生成器；這是「默認行為」，測試要改用固定值時再換掉它。
 		this.TitleGen = new SvcTitleGen(Store, Llm, Cfg);
+		// 會話建立時快照子智能體模型策略（dsh 語義）：設定頁之後的修改只影響新會話。
+		if (Cfg is ISubagentModelPolicySrc PolicySrc) {
+			this.SessCreatedHook = async (Meta, HookCt) => {
+				try {
+					await SubagentModelPolicyResolver.ResolveAsync(Store, Meta.Id, PolicySrc, HookCt);
+				}
+				catch (OperationCanceledException) {
+					throw;
+				}
+				catch (Exception Ex) {
+					// 策略快照失敗不該讓建立會話失敗；首次派子時解析器仍會補記。
+					AppLog.Warn($"會話 '{Meta.Id}' 記錄子智能體模型策略失敗：{Ex.Message}");
+				}
+			};
+		}
 		// 三步門面綁定本引擎的存儲與 Hub; 之後引擎、工具門面、旁路通知全走它。
 		this.Broadcaster = new SessEvBroadcaster { Store = Store, Hub = Hub };
 		this.Rewriter = new SessRewriter(Store);
@@ -45,15 +60,29 @@ public partial class SvcAgent {
 			Title = "",
 		};
 		// id 與時間戳由存儲層補；標題留空，等第一條用戶訊息或界面再決定。
-		return await Store.Create(Meta, Ct);
+		var Created = await Store.Create(Meta, Ct);
+		// 建立完成後跑策略快照等會話級 hook。
+		await RunSessCreatedHook(Created, Ct);
+		return Created;
 	}
 
-	public partial Task<SessMeta> CreateSessV2(SessMeta Seed, CT Ct) {
+	public partial async Task<SessMeta> CreateSessV2(SessMeta Seed, CT Ct) {
 		// 種子裏缺的欄位按 CreateSess 的規則補; 有 ParentId／預生成 id 時原樣採用
 		// ——子智能體的名額預留需要先佔 id 再建會話（見 SubagentTool）。
 		Seed.Cwd = str.IsNullOrWhiteSpace(Seed.Cwd) ? Environment.CurrentDirectory : Path.GetFullPath(Seed.Cwd);
 		Seed.Model = str.IsNullOrWhiteSpace(Seed.Model) ? null : Seed.Model;
-		return Store.Create(Seed, Ct);
+		var Created = await Store.Create(Seed, Ct);
+		// 子會話也走同一 hook：沿 ParentId 鏈會找到父會話已記的策略，不重複記。
+		await RunSessCreatedHook(Created, Ct);
+		return Created;
+	}
+
+	private partial async Task RunSessCreatedHook(SessMeta Meta, CT Ct) {
+		var Hook = SessCreatedHook;
+		if (Hook is null) {
+			return;
+		}
+		await Hook(Meta, Ct);
 	}
 
 	public partial async Task<str> Prompt(PromptReq Req, IAgentEvSink? Sink, CT Ct) {
@@ -114,18 +143,28 @@ public partial class SvcAgent {
 		if (str.IsNullOrWhiteSpace(NewCwd)) {
 			throw AgentErr.Arg(KeysErr.Common.ArgErr__, Todo.I18n("新的工作目錄不能為空。"), nameof(NewCwd));
 		}
+		// 1: 解析該會話自己的工作目錄（審查架-3／功-6）: 工作目錄層配置按本會話 Cwd 解析,
+		//    不再依賴全域「最後一次切換」的狀態，並行會話互不影響。
 		var Meta = await Store.Get(SessId, Ct)
 			?? throw AgentErr.Arg(KeysErr.Agent.SessNotFound__, AgentMsgs.SessNotFound, SessId);
-		var Full = Path.GetFullPath(NewCwd);
+		// 2: 路徑規則與工作區服務、/cwd 共用 CwdPath：相對路徑以會話當前 Cwd 為基準，
+		//    並要求目錄真的存在（審查功-4）——不存在的目錄不入中繼資料，避免之後工具全失敗。
+		if (!CwdPath.TryResolveDir(NewCwd, Meta.Cwd, out var Full, out var PathErr)) {
+			AppLog.Warn($"會話 '{SessId}' 切換工作目錄被拒：{NewCwd}（當前 {Meta.Cwd}）→ {PathErr}");
+			throw AgentErr.Arg(KeysErr.Common.ArgErr__, PathErr ?? Todo.I18n("工作目錄無效。"), nameof(NewCwd));
+		}
 		// 同值不記事件: 日誌裏的「變更」必須是真的變更, 免得切換按鈕連點把日誌灌滿。
-		if (str.Equals(Meta.Cwd, Full, StringComparison.Ordinal)) {
+		if (CwdPath.SameDir(Meta.Cwd, Full)) {
 			return;
 		}
-		// 1: 中繼資料先落地——之後任何新輪（含正在跑的下一步）讀到的都是新目錄。
+		var OldCwd = Meta.Cwd;
+		// 3: 中繼資料先落地——之後任何新輪（含正在跑的下一步）讀到的都是新目錄。
 		Meta.Cwd = Full;
 		await Store.UpdateMeta(Meta, Ct);
-		// 2: 事件只記事實（攜帶新 Cwd）, 廣播照三步門面走。
+		// 4: 事件只記事實（攜帶新 Cwd）, 廣播照三步門面走。
 		await EmitEv(SessId, SessEvMk.CfgChangeEv(null, null, Full), null, Ct);
+		// 5: 調試留痕（審查調-2）: 會話 id、舊目錄與新目錄都記進日誌。
+		AppLog.Info($"會話 '{SessId}' 工作目錄已切換：'{OldCwd}' → '{Full}'");
 	}
 
 	public partial async Task<LastUserMsgLoc?> FindLastUserMsg(str SessId, CT Ct) {
@@ -281,7 +320,9 @@ public partial class SvcAgent {
 	) {
 		var Step = new TurnStepState();
 		var StopReason = SvcStopReason.EndTurn;
-		var MaxSteps = Cfg.Cur.MaxSteps;
+		// 本會話的有效配置（含工作目錄層白名單覆蓋）—每輪取一次快照。
+		var CfgNow = Cfg.CurFor(SessId, Meta.Cwd);
+		var MaxSteps = CfgNow.MaxSteps;
 
 		try {
 			await EmitEv(SessId, SessEvMk.TurnStart(), Sink, Ct);
@@ -320,7 +361,7 @@ public partial class SvcAgent {
 				Step.Model = ModelResolve.Resolve(Req.Model, Meta, Cfg);
 				var ReqLlm = await MkLlmReq(SessId, Meta, Step.Model, Ct);
 
-				var Acc = await StreamStep(SessId, ReqLlm, Step, Sink, Ct);
+				var Acc = await StreamStep(SessId, ReqLlm, Step, Sink, CfgNow, Ct);
 				await CommitAssistant(SessId, Acc, Step.Model, Sink, Ct);
 
 				var Calls = Acc.Calls();
@@ -415,10 +456,10 @@ public partial class SvcAgent {
 	}
 
 	private partial async Task<AssistantAcc> StreamStep(
-		str SessId, LlmReq ReqLlm, TurnStepState Step, IAgentEvSink? Sink, CT Ct
+		str SessId, LlmReq ReqLlm, TurnStepState Step, IAgentEvSink? Sink, AgentCfg CfgNow, CT Ct
 	) {
 		// 有上限的整步重試（審查功-1）: 只對「可重試且尚未提交」的失敗生效。
-		var MaxRetries = Math.Max(0, Cfg.Cur.MaxStreamRetries);
+		var MaxRetries = Math.Max(0, CfgNow.MaxStreamRetries);
 		for (var Attempt = 0; ; Attempt++) {
 			var Acc = new AssistantAcc();
 			// 累積器掛到步狀態: 串流中途取消時, 收尾仍拿得到已生成的正文。
@@ -516,14 +557,16 @@ public partial class SvcAgent {
 	) {
 		// 權限模式在開跑前取一次：整批工具看到同一種模式，語義上比較好解釋。
 		// 事件門面也在此注入（審查功-2）: 工具經它寫的事件自動「追加即廣播」。
+		// 權限與並行上限都按本會話的 Cwd 解析（工作目錄白名單層），不讀全局游標。
+		var CfgCur = Cfg.CurFor(SessId, Cwd);
 		var Ctx = new SvcToolCtx {
 			SessId = SessId,
 			Cwd = Cwd,
-			Perm = Perm.Cur,
+			Perm = Perm.CurFor(Cwd),
 			EvWriter = new ToolEvWriter(Broadcaster, SessId, Sink),
 		};
 		// 並行上限走配置（審查需-5）; 小於 1 按 1 對待——上限是保護, 不是並行開關。
-		var Par = Math.Max(1, Cfg.Cur.MaxToolParallel);
+		var Par = Math.Max(1, CfgCur.MaxToolParallel);
 		using var Gate = new SemaphoreSlim(Par, Par);
 		var Tasks = new List<Task>(Calls.Count);
 		for (var i = 0; i < Calls.Count; i++) {

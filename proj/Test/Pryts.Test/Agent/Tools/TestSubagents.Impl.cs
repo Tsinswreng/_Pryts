@@ -22,6 +22,7 @@ public partial class TestTools {
 		this.AddTestCase(nameof(InterruptAgent_NotChild_Rejected), InterruptAgent_NotChild_Rejected!);
 		this.AddTestCase(nameof(AskUser_NullHost_Skipped), AskUser_NullHost_Skipped!);
 		this.AddTestCase(nameof(AskUser_ReturnsAnswer), AskUser_ReturnsAnswer!);
+		RegisterSubagentModelSelection();
 	}
 
 	public partial async Task<nil> Subagent_CreatesChildAndReturnsReply(obj? O) {

@@ -5,6 +5,8 @@ using Tsinswreng.CsCore;
 using Pryts.Core.Infra;
 using Pryts.Core.Infra.I18n;
 using Pryts.Core.Infra.Log;
+using Pryts.Biz.LocalClient;
+using Pryts.Biz.LocalClient.Infra;
 using Pryts.Ui;
 
 [Doc($$"""
@@ -27,7 +29,11 @@ public static class DiLinux {
 		//      緣由與接回條件見 DiWindows 同號步驟的說明，兩頭保持一致。
 		//AppI18n.Setup(new DirLangPackSrc(AppDirBaseDirMgr.Inst), AppCfg.Inst.Get(KeysAppCfg.Lang));
 
-		// 3: 共用的 UI 層（內部會先接上共享層的 SetupCore）。
+		// 3: 本地客戶端的轡裝配（配置契約、模型接入、引擎與工作區服務）。
+		//    必須早於 SetupUi: 視圖解析 Vm 時就會向容器要配置與引擎服務。
+		z.SetupLocalClient(AppDirBaseDirMgr.Inst);
+
+		// 4: 共用的 UI 層（內部會先接上共享層的 SetupCore）。
 		z.SetupUi();
 
 		return z;

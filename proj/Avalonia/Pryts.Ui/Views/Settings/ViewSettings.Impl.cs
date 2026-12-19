@@ -84,6 +84,9 @@ public partial class ViewSettings {
 		TxtDefaultProvider.Text(Vm, x => x.DefaultProvider, BindingMode.TwoWay);
 		Form.Children(Field(Todo.I18n("默認供應商"), TxtDefaultProvider));
 
+		// 2.21: 子智能體模型選擇（照 dsh 的開關＋精確模型清單）。
+		Form.Children(MkSubagentModelSection(Vm));
+
 		var TxtContextWindow = new TextBox();
 		_TxtContextWindow = TxtContextWindow;
 		TxtContextWindow.Text(Vm, x => x.ContextWindowText, BindingMode.TwoWay);
@@ -95,7 +98,7 @@ public partial class ViewSettings {
 		Form.Children(Field(Todo.I18n("工具並行上限（小於 1 按 1 處理）"), TxtMaxToolParallel));
 
 		var TxtCwd = new TextBox {
-			PlaceholderText = Todo.I18n("留空表示用應用儲存區"),
+			PlaceholderText = Todo.I18n("留空表示新建會話時選擇資料夾"),
 		};
 		_TxtCwd = TxtCwd;
 		TxtCwd.Text(Vm, x => x.Cwd, BindingMode.TwoWay);
@@ -188,6 +191,148 @@ public partial class ViewSettings {
 		return Panel;
 	}
 
+	private partial Control MkSubagentModelSection(VmSettings Vm) {
+		// 1: 標題、開關與說明（說明文字隨開關切換，照 dsh）。
+		var Section = new StackPanel { Spacing = 6 };
+		var Chk = new CheckBox {
+			Content = Todo.I18n("允許 Agent 為子智能體選擇模型"),
+			Foreground = AppTheme.TextPrimary,
+		};
+		_ChkSubagentModelSelection = Chk;
+		Chk.IsChecked(Vm, x => x.SubagentModelSelectionEnabled, BindingMode.TwoWay);
+		var Hint = new TextBlock {
+			FontSize = AppTheme.FontSmall,
+			Foreground = AppTheme.TextMuted,
+			TextWrapping = TextWrapping.Wrap,
+		};
+		Hint.Text(Vm, x => x.SubagentSelectionHint);
+		Section.Children(
+			new TextBlock {
+				Text = Todo.I18n("子智能體模型選擇"),
+				FontSize = AppTheme.FontSubTitle,
+				Foreground = AppTheme.TextPrimary,
+			},
+			Chk,
+			Hint
+		);
+
+		// 2: 只有開啟時顯示模型清單區（關閉時已保存的勾選仍留在 Vm 中，開回來不會丟）。
+		var Selection = new StackPanel { Spacing = 6 };
+		Selection.IsVisible(Vm, x => x.SubagentModelSelectionEnabled);
+
+		var Loading = new TextBlock {
+			Text = Todo.I18n("正在載入模型…"),
+			FontSize = AppTheme.FontSmall,
+			Foreground = AppTheme.TextMuted,
+		};
+		_TxtSubagentCatalogLoading = Loading;
+		Loading.IsVisible(Vm, x => x.IsSubagentCatalogLoading);
+
+		var Notice = new TextBlock {
+			FontSize = AppTheme.FontSmall,
+			Foreground = AppTheme.TextMuted,
+			TextWrapping = TextWrapping.Wrap,
+		};
+		_TxtSubagentCatalogNotice = Notice;
+		Notice.Text(Vm, x => x.SubagentCatalogNotice);
+		Notice.IsVisible(Vm, x => x.HasSubagentCatalogNotice);
+
+		// 2.1: 失敗時顯示錯誤與「重試」；與 dsh 的 retry 同語義。
+		var Err = new TextBlock {
+			FontSize = AppTheme.FontSmall,
+			Foreground = AppTheme.DangerText,
+			TextWrapping = TextWrapping.Wrap,
+			VerticalAlignment = VerticalAlignment.Center,
+		};
+		_TxtSubagentCatalogError = Err;
+		Err.Text(Vm, x => x.SubagentCatalogError);
+		var Retry = new Button {
+			Content = Todo.I18n("重試"),
+			MinHeight = AppTheme.ControlHeight,
+			Padding = new Thickness(10, 0),
+		};
+		_BtnSubagentRetry = Retry;
+		Retry.OnClick(_ => Vm.RetrySubagentModelCatalog());
+		ToolTip.SetTip(Retry, Todo.I18n("重新載入模型目錄"));
+		var ErrorRow = new StackGrid(IsRow: false) { ColumnSpacing = 8 }.Cols("*,Auto");
+		ErrorRow.Children(Err, Retry);
+		ErrorRow.IsVisible(Vm, x => x.HasSubagentCatalogError);
+
+		// 2.2: 候選清單（可用模型＋已保存但目前不可用者），每列可勾選。
+		var List = new ItemsControl();
+		_ListSubagentModels = List;
+		List.ItemsSource(Vm, x => x.SubagentModelCandidates);
+		List.ItemTemplate(new FuncDataTemplate<VmSubagentModelCandidate>((Item, _) => {
+			if (Item is null) {
+				return null;
+			}
+			return MkSubagentCandidateRow(Item);
+		}));
+		var ListBox = new Border {
+			Background = AppTheme.InputBg,
+			BorderBrush = AppTheme.BorderColor,
+			BorderThickness = new Thickness(1),
+			Padding = new Thickness(8, 4),
+			Child = List,
+		};
+
+		var Invalid = new TextBlock {
+			Text = Todo.I18n("保存前請至少選擇一個模型。"),
+			FontSize = AppTheme.FontSmall,
+			Foreground = AppTheme.DangerText,
+			TextWrapping = TextWrapping.Wrap,
+		};
+		_TxtSubagentSelectionError = Invalid;
+		Invalid.IsVisible(Vm, x => x.HasSubagentSelectionError);
+
+		Selection.Children(
+			Loading,
+			Notice,
+			ErrorRow,
+			new TextBlock {
+				Text = Todo.I18n("Agent 可選擇的模型"),
+				FontSize = AppTheme.FontSmall,
+				Foreground = AppTheme.TextMuted,
+			},
+			ListBox,
+			Invalid
+		);
+		Section.Children(Selection);
+		return Section;
+	}
+
+	private static partial Control MkSubagentCandidateRow(VmSubagentModelCandidate Candidate) {
+		// 一列：勾選框內容＝模型名＋路由；不可用者多一行提示，仍可取消勾選移除。
+		var Box = new CheckBox {
+			Foreground = AppTheme.TextPrimary,
+			MinHeight = AppTheme.ControlHeight,
+		};
+		Box.IsChecked(Candidate, x => x.Selected, BindingMode.TwoWay);
+		var Panel = new StackPanel { Spacing = 0 };
+		Panel.Children(
+			new TextBlock {
+				Text = Candidate.ModelName,
+				FontSize = AppTheme.FontNormal,
+				Foreground = AppTheme.TextPrimary,
+			},
+			new TextBlock {
+				Text = Candidate.RouteText,
+				FontSize = AppTheme.FontSmall,
+				Foreground = AppTheme.TextMuted,
+				TextWrapping = TextWrapping.Wrap,
+			}
+		);
+		if (!Candidate.IsAvailable) {
+			Panel.Children(new TextBlock {
+				Text = Candidate.AvailabilityText,
+				FontSize = AppTheme.FontSmall,
+				Foreground = AppTheme.Warning,
+			});
+		}
+		Box.Content = Panel;
+		return Box;
+	}
+
 	private partial Control MkProviderCard(VmProviderEdit Provider) {
 		var Card = new StackPanel { Spacing = 8 };
 		Card.Children(
@@ -217,7 +362,7 @@ public partial class ViewSettings {
 
 	private partial Control MkProviderHead(VmSettings Vm, VmProviderEdit Provider) {
 		// 名字與刪除鈕同行無縫：名字吃掉剩餘寬，刪除鈕固定窄欄。
-		var Name = new TextBox { Watermark = Todo.I18n("供應商名") };
+		var Name = new TextBox { PlaceholderText = Todo.I18n("供應商名") };
 		Name.Text(Provider, x => x.Name, BindingMode.TwoWay);
 
 		var Remove = new Button {
@@ -235,16 +380,16 @@ public partial class ViewSettings {
 	}
 
 	private static partial Control MkProviderFields(VmProviderEdit Provider) {
-		var BaseUrl = new TextBox { Watermark = Todo.I18n("接口基地址（OpenAI 兼容）") };
+		var BaseUrl = new TextBox { PlaceholderText = Todo.I18n("接口基地址（OpenAI 兼容）") };
 		BaseUrl.Text(Provider, x => x.BaseUrl, BindingMode.TwoWay);
 		var ApiKey = new TextBox {
 			PasswordChar = '●',
-			Watermark = Todo.I18n("API 金鑰（可省）"),
+			PlaceholderText = Todo.I18n("API 金鑰（可省）"),
 		};
 		ApiKey.Text(Provider, x => x.ApiKey, BindingMode.TwoWay);
-		var DisplayName = new TextBox { Watermark = Todo.I18n("顯示名（可省）") };
+		var DisplayName = new TextBox { PlaceholderText = Todo.I18n("顯示名（可省）") };
 		DisplayName.Text(Provider, x => x.DisplayName, BindingMode.TwoWay);
-		var Dcw = new TextBox { Watermark = Todo.I18n("窗口回退（可省）") };
+		var Dcw = new TextBox { PlaceholderText = Todo.I18n("窗口回退（可省）") };
 		Dcw.Text(Provider, x => x.DefaultContextWindowText, BindingMode.TwoWay);
 
 		var Grid = new StackGrid(IsRow: false) { ColumnSpacing = 0 }.Cols("*,*,Auto");
@@ -258,11 +403,11 @@ public partial class ViewSettings {
 
 	private partial Control MkModelRow(VmProviderEdit Provider, VmModelEdit Model) {
 		// 一列：id ／ 名稱 ／ 窗口 ／ 三開關 ／ 刪除；控件間無縫（ui-design 條三）。
-		var Id = new TextBox { Watermark = Todo.I18n("模型id") };
+		var Id = new TextBox { PlaceholderText = Todo.I18n("模型id") };
 		Id.Text(Model, x => x.Id, BindingMode.TwoWay);
-		var Name = new TextBox { Watermark = Todo.I18n("顯示名（可省）") };
+		var Name = new TextBox { PlaceholderText = Todo.I18n("顯示名（可省）") };
 		Name.Text(Model, x => x.Name, BindingMode.TwoWay);
-		var Cw = new TextBox { Watermark = Todo.I18n("窗口"), MinWidth = 64 };
+		var Cw = new TextBox { PlaceholderText = Todo.I18n("窗口"), MinWidth = 64 };
 		Cw.Text(Model, x => x.ContextWindowText, BindingMode.TwoWay);
 		var Tools = new CheckBox { Content = Todo.I18n("工具"), Foreground = AppTheme.TextPrimary };
 		Tools.IsChecked(Model, x => x.SupportsTools, BindingMode.TwoWay);

@@ -31,6 +31,27 @@ public partial class ViewSettings : AppViewBase<VmSettings> {
 	[Doc("默認供應商輸入框；空＝清單第一個。")]
 	public TextBox? _TxtDefaultProvider;
 
+	[Doc("允許為子智能體顯式選擇模型的勾選框。")]
+	public CheckBox? _ChkSubagentModelSelection;
+
+	[Doc("子智能體可選模型候選清單（含已保存但目前不可用者）。")]
+	public ItemsControl? _ListSubagentModels;
+
+	[Doc("模型目錄載入中提示。")]
+	public TextBlock? _TxtSubagentCatalogLoading;
+
+	[Doc("模型目錄狀態提示（部分供應商不可用／目前沒有可用模型）。")]
+	public TextBlock? _TxtSubagentCatalogNotice;
+
+	[Doc("模型目錄載入失敗的錯誤文字。")]
+	public TextBlock? _TxtSubagentCatalogError;
+
+	[Doc("重試載入模型目錄的按鈕。")]
+	public Button? _BtnSubagentRetry;
+
+	[Doc("開啟模型選擇卻沒有勾選任何模型時的驗證提示。")]
+	public TextBlock? _TxtSubagentSelectionError;
+
 	[Doc("工作目錄輸入框。")]
 	public TextBox? _TxtCwd;
 
@@ -63,6 +84,12 @@ public partial class ViewSettings : AppViewBase<VmSettings> {
 
 	[Doc("建立供應商卡：頭列（名字＋刪除）＋欄位＋模型清單＋添加模型。")]
 	private partial Control MkProviderCard(VmProviderEdit Provider);
+
+	[Doc("建立子智能體模型選擇區塊：開關、說明、目錄狀態與可勾選的模型清單。")]
+	private partial Control MkSubagentModelSection(VmSettings Vm);
+
+	[Doc("建立一個子智能體模型候選列（勾選框＋模型名＋路由＋不可用提示）。")]
+	private static partial Control MkSubagentCandidateRow(VmSubagentModelCandidate Candidate);
 
 	[Doc("建立供應商卡頭列：名字輸入框＋刪除鈕，無縫相接。")]
 	private partial Control MkProviderHead(VmSettings Vm, VmProviderEdit Provider);

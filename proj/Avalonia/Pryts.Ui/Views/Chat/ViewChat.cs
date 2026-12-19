@@ -1,6 +1,7 @@
 namespace Pryts.Ui.Views.Chat;
 
 using Avalonia.Controls;
+using Pryts.Core.Llm;
 using Pryts.Ui.Infra;
 using Tsinswreng.Avln.Grid;
 using Tsinswreng.CsCore;
@@ -41,29 +42,17 @@ public partial class ViewChat : AppViewBase<Vm> {
 	[Doc("停止按鈕；執行中才可用。")]
 	public Button? _BtnStop;
 
-	[Doc("重新生成按鈕。")]
-	public Button? _BtnRegenerate;
-
 	[Doc("附加圖片按鈕；開啟系統選檔。")]
 	public Button? _BtnAttach;
-
-	[Doc("清除已附加圖片的按鈕。")]
-	public Button? _BtnClearImages;
-
-	[Doc("已附加圖片的說明文字。")]
-	public TextBlock? _TxtImages;
-
-	[Doc("消息清單內部的滾動容器；用來判斷使用者是否停在底部。")]
-	ScrollViewer? _TranscriptScroll;
 
 	[Doc("上次量到的「是否在底部」；使用者往上翻時，新增訊息不再把畫面拽回去。")]
 	bool _AtBottom = true;
 
-	[Doc("狀態列文字。")]
-	public TextBlock? _TxtStatus;
+	[Doc("單張圖片檔大小上限（位元組）；預設 8 MB。")]
+	public const i64 MaxImageBytes = 8 * 1024 * 1024;
 
-	[Doc("用量文字。")]
-	public TextBlock? _TxtUsage;
+	[Doc("待送圖片總量上限（位元組，按解碼後大小估算）；預設 24 MB。")]
+	public const i64 MaxTotalImageBytes = 24 * 1024 * 1024;
 
 	[Doc("建立控件樹。")]
 	protected override partial obj Build(Vm Vm);
@@ -74,11 +63,50 @@ public partial class ViewChat : AppViewBase<Vm> {
 	[Doc("建立消息流區塊。")]
 	public partial Control MkTranscript(Vm Vm);
 
+	[Doc("消息流清單本體：樣式、模板、虛擬化與選中清理。")]
+	private partial ListBox MkTranscriptList(Vm Vm);
+
+	[Doc("把消息清單的滾動容器與「是否停在底部」追蹤掛上。")]
+	private partial void AttachTranscriptScrollTracking(ListBox List);
+
 	[Doc("建立待辦區塊：可折疊、唯讀，顯示本會話最後一份待辦清單。")]
 	public partial Control MkTodoPanel(Vm Vm);
 
+	[Doc("待辦區塊的標頭列：待辦數量與展開／收起按鈕。")]
+	private partial Control MkTodoHeader(Vm Vm);
+
+	[Doc("待辦區塊的清單本體（含內層滾動）。")]
+	private partial Control MkTodoList(Vm Vm);
+
 	[Doc("建立輸入區塊。")]
 	public partial Control MkInputArea(Vm Vm);
+
+	[Doc("輸入卡片頂部的提示行。")]
+	private partial Control MkInputHint(Vm Vm);
+
+	[Doc("多行輸入框：雙向綁定輸入文字，Enter 發送、Shift+Enter 換行。")]
+	private partial TextBox MkInputBox(Vm Vm);
+
+	[Doc("輸入卡片底部按鈕列：附加、權限、用量、模型、發送、停止。")]
+	private partial Control MkInputBottomBar(Vm Vm);
+
+	[Doc("附加圖片按鈕。")]
+	private partial Button MkAttachButton(Vm Vm);
+
+	[Doc("權限切換按鈕與其選單。")]
+	private partial Button MkPermButton(Vm Vm);
+
+	[Doc("輸入區的用量說明文字。")]
+	private partial TextBlock MkMetricsText(Vm Vm);
+
+	[Doc("模型下拉與「未配置模型」提示互斥的槽位。")]
+	private partial Control MkModelSlot(Vm Vm);
+
+	[Doc("發送按鈕。")]
+	private partial Button MkSendButton(Vm Vm);
+
+	[Doc("停止按鈕。")]
+	private partial Button MkStopButton(Vm Vm);
 
 	[Doc("輸入框的按鍵處理：Enter 發送、Shift+Enter 換行、Ctrl+V 嘗試貼上圖片。")]
 	public partial void OnInputKeyDown(Avalonia.Input.KeyEventArgs E);
@@ -86,11 +114,26 @@ public partial class ViewChat : AppViewBase<Vm> {
 	[Doc("依項目種類建立對應控件。")]
 	public partial Control MkItem(VmChatItem Item);
 
+	[Doc("依項目種類取出內層控件。")]
+	private partial Control MkItemContent(VmChatItem Item);
+
+	[Doc("把項目控件包進對齊／限寬用的列容器。")]
+	private partial Control MkItemRow(VmChatItem Item, Control Inner);
+
 	[Doc("用戶氣泡：靠右、藍底。")]
 	[Doc("一輪的過程摘要行；整行可點，切換該輪過程行的可見性。")]
 	public partial Control MkProcessRow(VmChatProcessItem Item);
 
 	public partial Control MkUserBubble(VmChatUserItem Item);
+
+	[Doc("用戶氣泡的顯示內容：正文、圖片提示與底部操作列。")]
+	private partial Control MkUserDisplay(VmChatUserItem Item);
+
+	[Doc("用戶氣泡的就地編輯輸入框。")]
+	private partial Control MkUserEditor(VmChatUserItem Item);
+
+	[Doc("用戶氣泡就地編輯時的儲存／取消按鈕列。")]
+	private partial Control MkUserEditBar(VmChatUserItem Item);
 
 	[Doc("助手氣泡：靠左、含可折疊的思考區塊與串流游標。")]
 	public partial Control MkAssistantBubble(VmChatAssistantItem Item);
@@ -98,11 +141,29 @@ public partial class ViewChat : AppViewBase<Vm> {
 	[Doc("可折疊的思考區塊：一行標題，展開後才顯示正文。")]
 	public partial Control MkThinking(VmChatAssistantItem Item);
 
+	[Doc("思考列標題列：左側操作按鈕＋可點整行的思考標題。")]
+	private partial Control MkThinkingHeaderLine(VmChatAssistantItem Item);
+
+	[Doc("思考列的標題按鈕（預覽文字＋折疊箭頭）；整列可點。")]
+	private partial Control MkThinkingHeaderButton(VmChatAssistantItem Item);
+
+	[Doc("思考正文區塊；只有展開且有內容時才顯示。")]
+	private partial Control MkThinkingBody(VmChatAssistantItem Item);
+
 	[Doc("思考列最左側的操作按鈕；把複製、刪除、重新生成與用量時間收進飛出選單。")]
 	private partial Control MkAssistantActionButton(VmChatAssistantItem Item);
 
+	[Doc("依助手項當前的動作清單重建飛出選單內容；每次點擊開啟前都呼叫，避免建立時快照過期。")]
+	private partial void RebuildAssistantActionMenu(MenuFlyout Menu, VmChatAssistantItem Item);
+
 	[Doc("工具卡片：名稱、狀態、可折疊的參數與結果。")]
 	public partial Control MkToolCard(VmChatToolItem Item);
+
+	[Doc("工具卡的標頭列：狀態色塊、名稱、摘要、狀態、耗時與折疊箭頭。")]
+	private partial Control MkToolHead(VmChatToolItem Item);
+
+	[Doc("工具卡的展開體：參數與結果區塊。")]
+	private partial Control MkToolBody(VmChatToolItem Item);
 
 	[Doc("工具行左側的狀態色塊；運行／成功／失敗各一色。")]
 	private partial Control MkToolDot(VmChatToolItem Item);
@@ -149,29 +210,38 @@ public partial class ViewChat : AppViewBase<Vm> {
 	[Doc("嘗試從剪貼板貼上一張圖片（先找檔案，再找位圖）。")]
 	public partial Task<nil> TryPasteImageAsync(CT Ct);
 
-	[Doc("由副檔名推 MIME 型別；認不出時用 image/png，至少不會讓後端直接拒絕。")]
-	public static partial str MediaTypeOf(str Path);
+	[Doc("把一個 Storage 圖片檔驗過大小與總量後讀成待送圖片；失敗只寫錯誤提示並略過該檔。")]
+	private partial Task<nil> TryAddStorageImageAsync(Avalonia.Platform.Storage.IStorageFile File, CT Ct);
+
+	[Doc("讀取剪貼板位圖並轉成 PNG 待送圖片；不支援或超限時靜默／提示後略過。")]
+	private partial Task<nil> AddClipboardBitmapAsync(CT Ct);
+
+	[Doc("從 Storage 串流讀取圖片：單檔上限內讀入、以魔數判斷實際 MIME 並轉 Base64。")]
+	private partial Task<ImgIn?> ReadStorageImageAsync(Avalonia.Platform.Storage.IStorageFile File, CT Ct);
+
+	[Doc("目前待送圖片的解碼後大小估算總和。")]
+	private partial i64 PendingImageBytes();
+
+	[Doc("由 Base64 長度估算原圖位元組數。")]
+	private static partial i64 EstimateDecodedImageBytes(str Base64);
+
+	[Doc("以檔頭魔數判斷圖片 MIME 型別；不是支援的 PNG／JPEG／GIF／WebP 時回 null，不看副檔名。")]
+	public static partial str? SniffImageMediaType(byte[] Bytes);
 
 	[Doc("樣式類名常量；禁止在代碼裡寫裸字串。")]
 	public static partial class Cls {
 		[Doc("消息流清單的類名。")]
 		public const str Transcript = nameof(Transcript);
-
-		[Doc("輸入區容器。")]
-		public const str InputArea = nameof(InputArea);
-
-		[Doc("輸入區按鈕列。")]
-		public const str InputBar = nameof(InputBar);
 	}
 
 	[Doc("""
 	訊息底部的操作列（複製、編輯；助手另有重新生成）。
-	#Prm[Text][要複製或帶回輸入框的文字。]
-	#Prm[IsAssistant][是否為助手訊息。]
+	複製按鈕在點擊時才讀 `Item.CopyContent`，故不會複製建立控件當下的舊正文。
 	#Prm[Item][訊息項目。]
+	#Prm[IsAssistant][是否為助手訊息。]
 	#Rtn[操作列的控件。]
 	""")]
-	public partial Control MkMsgFooter(str Text, bool IsAssistant, VmChatItem Item);
+	public partial Control MkMsgFooter(VmChatItem Item, bool IsAssistant);
 
 	[Doc("操作列裡的一顆小按鈕。")]
 	public partial Button MkFootBtn(str Label, Action OnClick);

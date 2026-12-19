@@ -92,6 +92,18 @@ public partial class SvcAgent : IAgentSvc, IDisposable {
 		set => _LastTitleTask = value;
 	}
 
+	[Doc($$"""
+	會話建立後的安全 hook（會話建立完成、中繼資料已落地後呼叫）。
+	*用途*: 讓會話級策略（例如子智能體模型選擇策略）在建立當刻快照進日誌，
+	符合 dsh「設定只在會話建立時生效」的語義；hook 失敗只警告，不讓建立會話失敗。
+	*默認*: 構造子裡若 `Cfg` 同時實作 `ISubagentModelPolicySrc`，就裝上記錄策略的 hook；
+	其他宿主可覆寫或設 null 關掉。
+	""")]
+	public Func<SessMeta, CT, Task>? SessCreatedHook { get; set; }
+
+	[Doc("調用會話建立 hook（若有）；由 CreateSess／CreateSessV2 成功建立後呼叫。")]
+	private partial Task RunSessCreatedHook(SessMeta Meta, CT Ct);
+
 	[Doc("""
 	會話事件的進程內廣播；Follow 用它接上「訂閱之後」發生的事件。
 	默認自建一個，宿主想跨服務共用時可以換掉。
@@ -205,7 +217,7 @@ public partial class SvcAgent : IAgentSvc, IDisposable {
 	""")]
 	public partial Task<str> Send(PromptReq Req, EMsgSlot Slot, IAgentEvSink? Sink, CT Ct);
 
-	[Doc("切換會話工作目錄（審查需-2）; 語義見 {{nameof(IAgentSvc.SetCwd)}}。")]
+	[Doc("切換會話工作目錄（審查需-2／功-4）; 語義見 {{nameof(IAgentSvc.SetCwd)}}。目錄不存在時拒絕並記日誌。")]
 	public partial Task SetCwd(str SessId, str NewCwd, CT Ct);
 
 	[Doc("定位最後一條用戶訊息（審查耦-3）; 語義見 {{nameof(IAgentSvc.FindLastUserMsg)}}。")]
@@ -281,7 +293,7 @@ public partial class SvcAgent : IAgentSvc, IDisposable {
 	*每次嘗試*都以 AssistantStart／AssistantEnd 包住, 接收端按「一次回覆」顯示, 重試後重新開始。
 	#Rtn[成功嘗試的累積器。]
 	""")]
-	private partial Task<AssistantAcc> StreamStep(str SessId, LlmReq ReqLlm, TurnStepState Step, IAgentEvSink? Sink, CT Ct);
+	private partial Task<AssistantAcc> StreamStep(str SessId, LlmReq ReqLlm, TurnStepState Step, IAgentEvSink? Sink, AgentCfg CfgNow, CT Ct);
 
 	[Doc("把本步累積的助手回覆與用量寫進日誌; 完全空白的回覆不提交。")]
 	private partial Task CommitAssistant(str SessId, AssistantAcc Acc, str Model, IAgentEvSink? Sink, CT Ct);

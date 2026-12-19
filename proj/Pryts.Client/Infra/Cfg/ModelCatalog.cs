@@ -112,6 +112,36 @@ public class ModelCatalogCtx{
 	public i64 GlobalContextWindow {get;set;} = 200_000;
 }
 
+[Doc("""
+`Providers` JSON 的探測結果分類（設定頁顯示目錄狀態用）。
+
+*與 {{nameof(ModelCatalog.ParseProviders)}} 的差別*: 那個只管解析出可用供應商；
+設定頁要分辨「未配置」「全部可用」與「部分供應商被跳過（例如缺 baseUrl）」，
+失敗時還要有明確錯誤可顯示，故另外給一個不記警告的探測入口。
+""")]
+public enum EProvidersProbeStatus{
+	[Doc("空串或空物件：尚未配置任何供應商（會走兼容層）。")]
+	Empty,
+	[Doc("JSON 物件：至少宣告了一個供應商（可能部分被跳過，見 Loaded < Declared）。")]
+	Ok,
+	[Doc("壞 JSON 或根不是物件：模型配置無法解析。")]
+	Invalid,
+}
+
+[Doc("""
+{{nameof(KeysAppCfg.Providers)}} 原值的探測結果。
+""")]
+public class ProvidersProbeResult{
+	[Doc("分類。")]
+	public EProvidersProbeStatus Status {get;set;}
+
+	[Doc("JSON 物件裡宣告的供應商鍵數（只計非空白鍵）。")]
+	public i32 Declared {get;set;}
+
+	[Doc("其中能解析成可用供應商（有非空 baseUrl）的數量。")]
+	public i32 Loaded {get;set;}
+}
+
 [Doc($$"""
 模型清單與多供應商配置的解析。
 
@@ -140,6 +170,13 @@ public static partial class ModelCatalog{
 	#Rtn[供應商清單(保持 JSON 順序), Name 已回填; 內容不合法時爲空清單(已記警告)。]
 	""")]
 	public static partial IList<ProviderProfile> ParseProviders(str Json);
+
+	[Doc($$"""
+	探測 `KeysAppCfg.Providers` 原值（不寫日誌，供設定頁狀態顯示）。
+	#Prm[Json][Providers 鍵的原值。]
+	#Rtn[探測結果；壞 JSON／根不對為 Invalid，空串或 `{}` 為 Empty。]
+	""")]
+	public static partial ProvidersProbeResult ProbeProviders(str? Json);
 
 	[Doc($$"""
 	從配置讀一份解析輸入快照。

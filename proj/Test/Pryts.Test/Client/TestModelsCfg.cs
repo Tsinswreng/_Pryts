@@ -9,11 +9,14 @@ using Tsinswreng.CsTreeTest;
 """)]
 public partial class TestModelsCfg : Tester{
 	public override void Init(){
+		// 設定頁測試會改全域 AppCfg.Inst；整個測試類不可並行，免得互相污染。
+		TestNode.NonParallelizable = true;
 		this.AddTestCase(nameof(Models_Empty_NoEntries), Models_Empty_NoEntries!);
 		this.AddTestCase(nameof(Models_ParsesEntries), Models_ParsesEntries!);
 		this.AddTestCase(nameof(Models_BrokenJson_Empty), Models_BrokenJson_Empty!);
 		this.AddTestCase(nameof(Models_MissingId_Skipped), Models_MissingId_Skipped!);
 		this.AddTestCase(nameof(Models_NotArray_Empty), Models_NotArray_Empty!);
+		RegisterSettings();
 	}
 
 	[Doc("空字串與 `[]` 都表示未配置。")]

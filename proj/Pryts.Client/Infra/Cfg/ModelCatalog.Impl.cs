@@ -86,6 +86,42 @@ public static partial class ModelCatalog{
 		return R;
 	}
 
+	public static partial ProvidersProbeResult ProbeProviders(str? Json){
+		var R = new ProvidersProbeResult{Status = EProvidersProbeStatus.Empty};
+		if(str.IsNullOrWhiteSpace(Json)){
+			return R;
+		}
+		try{
+			using var Doc = JsonDocument.Parse(Json!);
+			var Root = Doc.RootElement;
+			if(Root.ValueKind != JsonValueKind.Object){
+				R.Status = EProvidersProbeStatus.Invalid;
+				return R;
+			}
+			var Declared = 0;
+			var Loaded = 0;
+			foreach(var Prop in Root.EnumerateObject()){
+				if(str.IsNullOrWhiteSpace(Prop.Name)){
+					continue;
+				}
+				Declared++;
+				if(Prop.Value.ValueKind == JsonValueKind.Object){
+					var BaseUrl = ReadStr(Prop.Value, "baseUrl") ?? "";
+					if(!str.IsNullOrWhiteSpace(BaseUrl)){
+						Loaded++;
+					}
+				}
+			}
+			R.Declared = Declared;
+			R.Loaded = Loaded;
+			R.Status = Declared == 0 ? EProvidersProbeStatus.Empty : EProvidersProbeStatus.Ok;
+			return R;
+		}catch(JsonException){
+			R.Status = EProvidersProbeStatus.Invalid;
+			return R;
+		}
+	}
+
 	public static partial ModelCatalogCtx Load(ICfgReader Cfg){
 		return new ModelCatalogCtx{
 			ProvidersJson = Cfg.Get(KeysAppCfg.Providers),

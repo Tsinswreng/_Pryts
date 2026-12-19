@@ -15,4 +15,13 @@ public interface ISvcPerm {
 
 	[Doc("是否為完全權限；工具作者用它做最常見的一次判斷。")]
 	bool IsFull {get;}
+
+	[Doc($$"""
+	按工作目錄解析權限模式（審查架-3）。
+	*為何需要*: 權限判斷以會話自己的工作目錄語義為入口；測試樁與不支援解析的實現默認回 {{nameof(Cur)}}。
+	#Prm[{{nameof(Cwd)}}][會話工作目錄；空時回 {{nameof(Cur)}}。]
+	""")]
+	EPermMode CurFor(str? Cwd) {
+		return Cur;
+	}
 }

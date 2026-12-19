@@ -183,6 +183,36 @@ public sealed class FakeAgentSvc : IAgentSvc {
 	public IAsyncEnumerable<SessEv> Follow(str SessId, CT Ct) {
 		return Store.Read(SessId, Ct);
 	}
+
+	public Task<str> Send(PromptReq Req, EMsgSlot Slot, IAgentEvSink? Sink, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援排隊投遞。");
+	}
+
+	public async Task SetCwd(str SessId, str NewCwd, CT Ct) {
+		var Meta = await Store.Get(SessId, Ct);
+		if (Meta is not null) {
+			Meta.Cwd = NewCwd;
+			await Store.UpdateMeta(Meta, Ct);
+		}
+	}
+
+	public Task<LastUserMsgLoc?> FindLastUserMsg(str SessId, CT Ct) {
+		return Task.FromResult<LastUserMsgLoc?>(null);
+	}
+
+	public Task? LastTitleWork => null;
+
+	public Task Rewind(str SessId, str BeforeEvId, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援 Rewind。");
+	}
+
+	public Task RewindTurn(str SessId, str TurnStartId, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援 RewindTurn。");
+	}
+
+	public Task DeleteTurn(str SessId, str TurnStartEvId, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援 DeleteTurn。");
+	}
 }
 
 [Doc("假提問接縫：回可設定的答案，並記下最後一次請求。")]

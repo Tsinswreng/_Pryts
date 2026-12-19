@@ -2,7 +2,11 @@ namespace Pryts.Browser;
 
 using Microsoft.Extensions.DependencyInjection;
 using Tsinswreng.CsCore;
+using Tsinswreng.CsCfg;
+using Pryts.Client.Infra;
+using Pryts.Client.Infra.Workspace;
 using Pryts.Core.Infra;
+using Pryts.Core.Infra.Cfg;
 using Pryts.Core.Infra.Log;
 using Pryts.Ui;
 
@@ -25,7 +29,13 @@ public static class DiBrowser {
 		// 1: 沒有檔案系統，故用「明確拒絕」的實現。
 		z.AddSingleton<I_GetBaseDir>(NoBaseDirMgr.Inst);
 
-		// 2: 配置源不接（見類別說明）。AppCfg.Inst 在容器裏仍是同一個門面，只是空的。
+		// 2: 配置源不接（見類別說明）：注入一個沒有任何源的內存門面，
+		//    讓 Ui 的 ICfgReader／ICfgAccessor 契約仍可解析（取值全走鍵上默認值）。
+		z.SetupCfg(new LayeredCfgAccessor());
+
+		// 2.5: 工作區服務：Browser 沒有檔案系統，不注入持久化實現，
+		//      只用行程內註冊表（重啓即清空，與配置一樣不落檔）。
+		z.AddSingleton<IWorkspaceSvc>(_ => new WorkspaceSvc());
 
 		// 3: 日誌出口：主控台（開發者工具的 Console）。
 		z.AddAppLog(MkrLogger.Console(App.AppName));

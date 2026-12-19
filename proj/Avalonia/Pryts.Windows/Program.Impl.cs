@@ -9,6 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Pryts.Biz.Agent.Mcp;
 using Pryts.Biz.LocalClient;
+using Pryts.Biz.LocalClient.Infra;
+using Pryts.Biz.LocalClient.Infra.Cfg;
 using Pryts.Core;
 using Pryts.Core.Infra;
 using Pryts.Core.Infra.Cfg;

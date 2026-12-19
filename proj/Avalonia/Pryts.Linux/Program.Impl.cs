@@ -6,6 +6,8 @@ using Avalonia.Controls.ApplicationLifetimes;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using Pryts.Biz.LocalClient.Infra;
+using Pryts.Biz.LocalClient.Infra.Cfg;
 using Pryts.Core.Infra;
 using Pryts.Core.Infra.Cfg;
 using Pryts.Core.Infra.Log;

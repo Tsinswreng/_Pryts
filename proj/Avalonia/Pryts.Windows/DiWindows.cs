@@ -6,6 +6,7 @@ using Pryts.Core.Infra;
 using Pryts.Core.Infra.I18n;
 using Pryts.Core.Infra.Log;
 using Pryts.Biz.LocalClient;
+using Pryts.Biz.LocalClient.Infra;
 using Pryts.Ui;
 
 [Doc($$"""
@@ -35,9 +36,9 @@ public static class DiWindows {
 		//      真採用 i18n 時：先修 LangPack.targets 的自舉問題，再把下面這行解開。
 		//AppI18n.Setup(new DirLangPackSrc(AppDirBaseDirMgr.Inst), AppCfg.Inst.Get(KeysAppCfg.Lang));
 
-		// 3: 本地客戶端的轡裝配（配置門面、模型接入、引擎與工具）。
+		// 3: 本地客戶端的轡裝配（配置門面、模型接入、引擎與工具、工作區服務）。
 		//    必須早於 SetupUi: 視圖解析 Vm 時就會向容器要 IAgentSvc 之類的服務。
-		z.SetupLocalClient();
+		z.SetupLocalClient(AppDirBaseDirMgr.Inst);
 
 		// 4: 共用的 UI 層（內部會先接上共享層的 SetupCore）。
 		z.SetupUi();

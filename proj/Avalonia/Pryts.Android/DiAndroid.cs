@@ -2,6 +2,7 @@ namespace Pryts.Android;
 
 using Microsoft.Extensions.DependencyInjection;
 using Tsinswreng.CsCore;
+using Pryts.Biz.LocalClient;
 using Pryts.Core.Infra;
 using Pryts.Core.Infra.Log;
 
@@ -29,7 +30,11 @@ public static class DiAndroid {
 		//	AppCfg.Inst.Get(KeysAppCfg.Lang)
 		//);
 
-		// 3: 共用的 UI 層（內部會先接上共享層的 SetupCore）。
+		// 3: 本地客戶端的轡裝配。Android 的應用儲存區根目錄是外部私有目錄，
+		//    故把 ExternalFilesBaseDirMgr 顯式傳入，避免用到桌面的可執行檔目錄實現。
+		z.SetupLocalClient(ExternalFilesBaseDirMgr.Inst);
+
+		// 4: 共用的 UI 層（內部會先接上共享層的 SetupCore）。
 		Pryts.Ui.DiUi.SetupUi(z);
 
 		return z;

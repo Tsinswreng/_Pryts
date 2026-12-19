@@ -103,8 +103,12 @@ public partial class AppCfg{
 		}
 
 		// 4: 掛到最前(優先級最高)。事件轉發由 AddSrc 自己接, 這裡不用管。
-		AddSrc(Ws);
-		WsCfg = Ws;
+		//    經 WsCfgPolicy 白名單過濾：安全鍵（權限模式／命令閘門／供應商金鑰等）
+		//    不可由工作目錄檔案覆蓋（審查安-1）。此舊入口已無正式呼叫者,
+		//    正式路徑走 SessCfgResolver（按會話解析, 不污染全局）。
+		ICfgReader Filtered = new FilteredCfgReader(Ws, WsCfgPolicy.IsAllowed);
+		AddSrc(Filtered);
+		WsCfg = Filtered;
 		WsCfgPath = Ws.Path;
 	}
 

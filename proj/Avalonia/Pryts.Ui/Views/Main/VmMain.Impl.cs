@@ -2,9 +2,11 @@ namespace Pryts.Ui.Views.Main;
 
 using Microsoft.Extensions.DependencyInjection;
 using Pryts.Client.Infra.Cfg;
+using Pryts.Client.Infra.Workspace;
 using Pryts.Core.Agent;
 using Pryts.Core.Session;
 using Pryts.Ui.Infra;
+using Tsinswreng.CsCfg;
 
 // 實現文件：只放 VmMain 的函數實現，聲明見 VmMain.cs。
 public partial class VmMain {
@@ -13,36 +15,51 @@ public partial class VmMain {
 		//    取不到就留 null，狀態列顯示「未就緒」，不可讓構造器拋。
 		Store = TryGetSvc<ISessionStore>();
 		Agent = TryGetSvc<IAgentSvc>();
+		Workspaces = TryGetSvc<IWorkspaceSvc>();
+		CfgResolver = TryGetSvc<ISessCfgResolver>();
+		Cfg = TryGetSvc<ICfgReader>();
+		CfgAccessor = TryGetSvc<ILayeredCfgAccessor>();
 
-		// 2: 配置是靜態門面，即使尚未 Setup 也能取得鍵上的默認值。
+		// 2: 配置經契約注入；缺失時回空門面，仍可取鍵上的默認值。
 		LoadCfg();
 		StatusText = IsReady
 			? Todo.I18n("就緒")
 			: Todo.I18n("未就緒：會話服務尚未註冊");
 	}
 
-	public partial VmMain(ISessionStore Store, IAgentSvc Agent) : this() {
+	public partial VmMain(
+		ISessionStore Store
+		,IAgentSvc Agent
+		,ICfgReader? Cfg
+		,ILayeredCfgAccessor? CfgAccessor
+		,ISessCfgResolver? CfgResolver
+		,IWorkspaceSvc? Workspaces
+	) : this() {
 		this.Store = Store;
 		this.Agent = Agent;
+		this.Cfg = Cfg ?? this.Cfg;
+		this.CfgAccessor = CfgAccessor ?? this.CfgAccessor;
+		this.CfgResolver = CfgResolver ?? this.CfgResolver;
+		this.Workspaces = Workspaces ?? this.Workspaces;
 		StatusText = Todo.I18n("就緒");
 		Init();
 	}
 
 	public static partial VmMain Mk() {
-		var Vm = new VmMain();
-		Vm.Init();
-		return Vm;
+		var vm = new VmMain();
+		vm.Init();
+		return vm;
 	}
 
 	public static partial VmMain Mk(ISessionStore? Store, IAgentSvc? Agent) {
-		var Vm = new VmMain();
-		Vm.Store = Store;
-		Vm.Agent = Agent;
-		Vm.StatusText = Vm.IsReady
+		var vm = new VmMain();
+		vm.Store = Store;
+		vm.Agent = Agent;
+		vm.StatusText = vm.IsReady
 			? Todo.I18n("就緒")
 			: Todo.I18n("未就緒：會話服務尚未註冊");
-		Vm.Init();
-		return Vm;
+		vm.Init();
+		return vm;
 	}
 
 	public partial void Reload() {
@@ -71,18 +88,16 @@ public partial class VmMain {
 			return NIL;
 		}
 		try {
-			var New = await Agent.Fork(Meta.Id, null, Ct);
-			StatusText = Todo.I18n($"已分叉會話：{TitleOf(Meta)}");
-			await Load(Ct);
-			var Target = Sessions.FirstOrDefault(One => One.Id == New.Id);
-			if (Target is not null) {
-				ActivateSession(Target);
+			var created = await Agent.Fork(Meta.Id, null, Ct);
+			await LoadCore(Ct, created.Id, true);
+			if (SelectedSession?.Id == created.Id) {
+				StatusText = Todo.I18n($"已分叉會話：{TitleOf(Meta)}");
 			} else {
-				PendingSelectId = New.Id;
+				PendingSelectId = created.Id;
 				Reload();
 			}
-		} catch (Exception Ex) {
-			StatusText = Todo.I18n($"分叉失敗：{Ex.Message}");
+		} catch (Exception ex) {
+			StatusText = Todo.I18n($"分叉失敗：{ex.Message}");
 		}
 		return NIL;
 	}
@@ -98,14 +113,34 @@ public partial class VmMain {
 			return false;
 		}
 
-		var Meta = Sessions.FirstOrDefault(One => One.Id == PendingSelectId);
+		var meta = Sessions.FirstOrDefault(one => one.Id == PendingSelectId);
 		PendingSelectId = "";
-		if (Meta is null) {
+		if (meta is null) {
 			return false;
 		}
-		SelectedSession = Meta;
-		Cwd = str.IsNullOrWhiteSpace(Meta.Cwd) ? Cwd : Meta.Cwd;
-		StatusText = Todo.I18n($"當前會話：{TitleOf(Meta)}");
+		SelectedSession = meta;
+		Cwd = str.IsNullOrWhiteSpace(meta.Cwd) ? Cwd : meta.Cwd;
+		StatusText = Todo.I18n($"當前會話：{TitleOf(meta)}");
+		SessionsChanged?.Invoke();
+		return true;
+	}
+
+	[Doc("清單重讀後若有指定的會話 id 就選中它；Activate 為真時通知對話區開啟。回傳是否找到並選中。")]
+	private partial bool TrySelectPreferred(str PreferredSessId, bool Activate) {
+		if (str.IsNullOrWhiteSpace(PreferredSessId)) {
+			return false;
+		}
+		var preferred = Sessions.FirstOrDefault(one => one.Id == PreferredSessId);
+		if (preferred is null) {
+			return false;
+		}
+		if (Activate) {
+			ActivateSession(preferred);
+			return true;
+		}
+		SelectedSession = preferred;
+		Cwd = str.IsNullOrWhiteSpace(preferred.Cwd) ? Cwd : preferred.Cwd;
+		StatusText = Todo.I18n($"當前會話：{TitleOf(preferred)}");
 		SessionsChanged?.Invoke();
 		return true;
 	}
@@ -127,6 +162,16 @@ public partial class VmMain {
 	}
 
 	public partial async Task<nil> Load(CT Ct) {
+		await LoadCore(Ct, "", false);
+		return NIL;
+	}
+
+	[Doc($$"""
+	載入會話清單的共用實現。
+	#Prm[{{nameof(PreferredSessId)}}][要優先選中的會話 id；空串表示沿用既有選中／待選規則。]
+	#Prm[{{nameof(ActivatePreferred)}}][找到指定會話時是否通知對話區開啟。]
+	""")]
+	private partial async Task<nil> LoadCore(CT Ct, str PreferredSessId, bool ActivatePreferred) {
 		if (Store is null) {
 			StatusText = Todo.I18n("未就緒：會話存儲尚未註冊");
 			return NIL;
@@ -135,26 +180,46 @@ public partial class VmMain {
 		try {
 			// 1: 讀清單。存儲本身是非同步的，故這裡直接 await；
 			//    Avalonia 的 UI 線程有同步上下文，續體會回到 UI 線程，集合更新是安全的。
-			var List = await Store.List(Ct);
+			var list = await Store.List(Ct);
+
+			// 1.5: 工作區註冊表一次性遷移（新功能首次升級）：既有會話的 cwd 若尚未有註冊表，
+			//      就把存在的目錄補註冊為工作區；註冊表已存在（含使用者已刪成空）時不重註冊。
+			if (Workspaces is not null) {
+				try {
+					await Workspaces.SeedIfFreshAsync(list.Select(one => one.Cwd), Ct);
+				}
+				catch (OperationCanceledException) {
+					throw;
+				}
+				catch (Exception ex) {
+					// 遷移失敗不該擋住會話清單載入；下次啟動會再試。
+					AppLog.Warn($"[VmMain] 工作區註冊表遷移失敗：{ex.Message}");
+				}
+			}
 
 			// 2: 整批替換。先清再填，避免舊會話與新清單交錯。
 			Sessions.Clear();
-			foreach (var Meta in List) {
-				Sessions.Add(Meta);
+			foreach (var meta in list) {
+				Sessions.Add(meta);
 			}
 			SessionsChanged?.Invoke();
 
-			// 3: 選中項若已不存在就退回第一個；一個會話都沒有時清空狀態。
-			var Current = SelectedSession is null
+			// 3: 有指定要選中的會話（新建／分叉）時，一次選中並通知對話區，避免先選第一個再覆蓋。
+			if (TrySelectPreferred(PreferredSessId, ActivatePreferred)) {
+				return NIL;
+			}
+
+			// 4: 選中項若已不存在就退回第一個；一個會話都沒有時清空狀態。
+			var current = SelectedSession is null
 				? null
-				: Sessions.FirstOrDefault(One => One.Id == SelectedSession.Id);
-			if (Current is not null) {
+				: Sessions.FirstOrDefault(one => one.Id == SelectedSession.Id);
+			if (current is not null) {
 				StatusText = Todo.I18n($"已載入 {Sessions.Count} 個會話");
 				TryApplyPendingSelection();
 				return NIL;
 			}
 
-			// 有待選中的新會話時先套用它，避免先自動選第一個、再被覆蓋。
+			// 5: 有待選中的新會話時先套用它，避免先自動選第一個、再被覆蓋。
 			if (TryApplyPendingSelection()) {
 				// 刪除當前會話後，清單已重讀；這時才把對話區切到下一個。
 				if (ActivateAfterDelete) {
@@ -172,8 +237,8 @@ public partial class VmMain {
 				StatusText = Todo.I18n("尚無會話");
 			}
 			return NIL;
-		} catch (Exception Ex) {
-			HandleErr(Ex);
+		} catch (Exception ex) {
+			HandleErr(ex);
 			return NIL;
 		}
 	}
@@ -185,11 +250,11 @@ public partial class VmMain {
 
 		// 1: 已在清單裡：只換選中項，不觸發 `SessionActivated`（對話區已經切過去了，
 		//    再呼叫一次會變成兩邊互相打開）。
-		var Meta = Sessions.FirstOrDefault(One => One.Id == SessId);
-		if (Meta is not null) {
-			SelectedSession = Meta;
-			Cwd = str.IsNullOrWhiteSpace(Meta.Cwd) ? Cwd : Meta.Cwd;
-			StatusText = Todo.I18n($"當前會話：{TitleOf(Meta)}");
+		var meta = Sessions.FirstOrDefault(one => one.Id == SessId);
+		if (meta is not null) {
+			SelectedSession = meta;
+			Cwd = str.IsNullOrWhiteSpace(meta.Cwd) ? Cwd : meta.Cwd;
+			StatusText = Todo.I18n($"當前會話：{TitleOf(meta)}");
 			SessionsChanged?.Invoke();
 			return;
 		}
@@ -197,6 +262,30 @@ public partial class VmMain {
 		// 2: 新會話還沒進清單（fork／重新生成剛建立）：記下 id，重讀後再選。
 		PendingSelectId = SessId;
 		Reload();
+	}
+
+	public partial void OnSessionMetaChanged(str SessId) {
+		if (str.IsNullOrWhiteSpace(SessId)) {
+			return;
+		}
+		Fire(OnSessionMetaChangedAsync(SessId, default));
+	}
+
+	public partial async Task<nil> OnSessionMetaChangedAsync(str SessId, CT Ct) {
+		if (Store is null) {
+			return NIL;
+		}
+		try {
+			// 選中的就是被改的會話時，以同一 id 重讀並保持選中；否則只重讀清單不搶選中。
+			if (str.Equals(SelectedSession?.Id, SessId, StringComparison.Ordinal)) {
+				await LoadCore(Ct, SessId, false);
+			} else {
+				await LoadCore(Ct, "", false);
+			}
+		} catch (Exception ex) {
+			HandleErr(ex);
+		}
+		return NIL;
 	}
 
 	public partial void OnSessionDeleted(str SessId) {
@@ -209,20 +298,20 @@ public partial class VmMain {
 		}
 
 		// 1: 以舊清單決定「下一個」；刪掉最後一個就回到開頭。
-		var Index = -1;
-		for (var I = 0; I < Sessions.Count; I++) {
-			if (Sessions[I].Id == SessId) {
-				Index = I;
+		var index = -1;
+		for (var i = 0; i < Sessions.Count; i++) {
+			if (Sessions[i].Id == SessId) {
+				index = i;
 				break;
 			}
 		}
-		var Next = Index >= 0 && Sessions.Count > 1
-			? Sessions[(Index + 1) % Sessions.Count]
+		var next = index >= 0 && Sessions.Count > 1
+			? Sessions[(index + 1) % Sessions.Count]
 			: null;
 
 		// 2: 清掉選中項，重讀後由 pending 選中；再通知對話區開啟。
-		PendingSelectId = Next?.Id ?? "";
-		ActivateAfterDelete = Next is not null;
+		PendingSelectId = next?.Id ?? "";
+		ActivateAfterDelete = next is not null;
 		SelectedSession = null;
 		await Load(Ct);
 		return NIL;
@@ -242,31 +331,30 @@ public partial class VmMain {
 			// 1: 決定工作目錄。指定了就用指定的；沒指定時看配置有沒有默認目錄。
 			//    配置也沒有 → 彈資料夾選擇器讓使用者挑（新建工作區），
 			//    不再退回 exe 目錄——把 bin\Debug 當工作區是部署錯，不是合理默認。
-			var TargetCwd = str.IsNullOrWhiteSpace(Cwd) ? ResolveCwd() : Cwd;
-			if (str.IsNullOrWhiteSpace(TargetCwd)) {
-				var Picked = await PickFolder();
-				if (Picked is null) {
-					// 使用者取消或環境不支援選擇器：不算錯誤，甚麼都不建。
+			var targetCwd = str.IsNullOrWhiteSpace(Cwd) ? ResolveCwd() : Cwd;
+			if (str.IsNullOrWhiteSpace(targetCwd)) {
+				var picked = await PickFolderOrReport(Ct);
+				if (picked is null) {
 					return NIL;
 				}
-				TargetCwd = Picked;
+				targetCwd = picked;
 			}
 
-			// 2: 建會話；時間與 id 由存儲層補。
-			var Meta = await Agent.CreateSess(TargetCwd, SelectedModel, Ct);
+			// 2: 註冊工作區（已註冊則冪等），再建會話；時間與 id 由存儲層補。
+			if (Workspaces is { } workspaces) {
+				var registered = await workspaces.RegisterAsync(targetCwd, null, Ct);
+				targetCwd = registered.Path;
+			}
+			var meta = await Agent.CreateSess(targetCwd, SelectedModel, Ct);
 
-			// 3: 重讀清單。存儲可能補齊標題或時間戳，直接用回傳值拼清單會與磁碟上的不一致。
-			await Load(Ct);
-
-			// 4: 選中新建的會話。`Load` 可能已經選了第一個，這裡再覆蓋一次。
-			var Found = Sessions.FirstOrDefault(One => One.Id == Meta.Id);
-			if (Found is not null) {
-				ActivateSession(Found);
-				StatusText = Todo.I18n($"已新建會話：{TitleOf(Found)}");
+			// 3: 重讀清單並直接選中新建的會話；LoadCore 的指定會話路徑只開啟一次對話區。
+			await LoadCore(Ct, meta.Id, true);
+			if (SelectedSession?.Id == meta.Id) {
+				StatusText = Todo.I18n($"已新建會話：{TitleOf(meta)}");
 			}
 			return NIL;
-		} catch (Exception Ex) {
-			HandleErr(Ex);
+		} catch (Exception ex) {
+			HandleErr(ex);
 			return NIL;
 		}
 	}
@@ -275,91 +363,93 @@ public partial class VmMain {
 		Fire(NewWorkspaceAsync(default));
 	}
 
-	private partial async Task<nil> NewWorkspaceAsync(CT Ct) {
+	public partial async Task<nil> NewWorkspaceAsync(CT Ct) {
 		if (Agent is null) {
 			StatusText = Todo.I18n("未就緒：會話服務尚未註冊");
 			return NIL;
 		}
 		// 新建工作區＝選一個目錄＋把第一個會話建在裡面。
-		// 選擇器回 null（取消／不支援）時靜默收場。
-		var Picked = await PickFolder();
-		if (Picked is null) {
+		// 選擇器回 null（取消／不支援）時已由 PickFolderOrReport 寫狀態列與日誌。
+		var picked = await PickFolderOrReport(Ct);
+		if (picked is null) {
 			return NIL;
 		}
-		return await NewSessionAtAsync(Picked, Ct);
+		return await NewSessionAtAsync(picked, Ct);
 	}
 
-	[Doc($$"""
-	取資料夾選擇器的結果並做最低限度驗證。
-	{{nameof(PickFolderAsync)}} 為 null（測試）時回 null——
-	呼叫方把它當「環境不支援」處理。
-	""")]
-	async Task<str?> PickFolder() {
-		var Picker = PickFolderAsync;
-		if (Picker is null) {
+	[Doc("從可替換的 PickFolder 取得目錄，並報告取消／不支援；回傳規整後的絕對路徑或 null。")]
+	private partial async Task<str?> PickFolderOrReport(CT Ct) {
+		var picker = PickFolder;
+		if (picker is null) {
+			StatusText = Todo.I18n("此環境不支援資料夾選擇器");
+			AppLog.Warn("[VmMain] 資料夾選擇器未注入（環境不支援）");
 			return null;
 		}
-		var Path = await Picker();
-		if (str.IsNullOrWhiteSpace(Path)) {
+		try {
+			var picked = await picker(Ct);
+			if (str.IsNullOrWhiteSpace(picked)) {
+				StatusText = Todo.I18n("已取消選擇資料夾");
+				AppLog.Debug("[VmMain] 資料夾選擇已取消");
+				return null;
+			}
+			// 選出來的是目錄路徑；規整絕對路徑，讓側欄分組鍵穩定。
+			return System.IO.Path.GetFullPath(picked.Trim());
+		} catch (OperationCanceledException) {
+			StatusText = Todo.I18n("已取消選擇資料夾");
+			AppLog.Debug("[VmMain] 資料夾選擇已取消");
+			return null;
+		} catch (Exception ex) {
+			HandleErr(ex);
 			return null;
 		}
-		// 選出來的是目錄路徑；規整絕對路徑，讓側欄分組鍵穩定。
-		return System.IO.Path.GetFullPath(Path.Trim());
 	}
 
 	private partial void LoadCfg() {
-		// 1: 模型候選只來自配置的模型目錄與當前模型, 不再寫死任何供應商名字。
-		//    *顯示與請求分離*: 下拉顯示 Name, 但寫回配置與 SessMeta 一律用 Id;
-		//    否則顯示名會變成供應商不認識的模型名。
+		// 1: 全局配置讀者；容器沒注入時退回進程配置門面。
+		ICfgReader baseReader = Cfg ?? (ICfgReader?)CfgAccessor ?? new LayeredCfgAccessor();
+		var configuredCwd = baseReader.Get(KeysAppCfg.Cwd);
+		// 2: 模型目錄要吃「工作目錄優先」的有效配置（與 VmChat 的 LoadModels 同一條路）。
+		var effectiveReader = CfgResolver?.ForCwd(configuredCwd) ?? baseReader;
 		Models.Clear();
-		foreach (var One in ModelCatalog.Parse(AppCfg.Inst.Get(KeysAppCfg.Models))) {
-			if (str.IsNullOrWhiteSpace(One.Id) || Models.Any(x => str.Equals(x.Id, One.Id, StringComparison.Ordinal))) {
+		foreach (var one in ModelCatalog.Flatten(ModelCatalog.Load(effectiveReader))) {
+			var modelRef = ModelEntryRef.Of(one);
+			if (str.IsNullOrWhiteSpace(modelRef)
+				|| Models.Any(x => str.Equals(ModelEntryRef.Of(x), modelRef, StringComparison.Ordinal))) {
 				continue;
 			}
-			Models.Add(new ModelEntry {
-				Id = One.Id,
-				Name = str.IsNullOrWhiteSpace(One.Name) ? One.Id : One.Name,
-			});
-		}
-		var ConfiguredModel = AppCfg.Inst.Get(KeysAppCfg.Model);
-		var Entry = Models.FirstOrDefault(x => str.Equals(x.Id, ConfiguredModel, StringComparison.Ordinal))
-			?? Models.FirstOrDefault(x => str.Equals(x.Name, ConfiguredModel, StringComparison.Ordinal));
-		if (!str.IsNullOrWhiteSpace(ConfiguredModel) && Entry is null) {
-			// 舊配置或手動輸入的 id 不在目錄裡: 保留成一個條目, 但值仍是 id。
-			Entry = new ModelEntry { Id = ConfiguredModel, Name = ConfiguredModel };
-			Models.Add(Entry);
-		}
-		SelectedModelEntry = Entry ?? Models.FirstOrDefault();
-		SelectedModel = SelectedModelEntry?.Id ?? "";
-		if (SelectedModelEntry is not null) {
-			OnPropertyChanged(nameof(SelectedModelEntry));
+			Models.Add(one);
 		}
 
-		// 2: 權限模式。配置只認 `full`／`readonly`，其他值退回完全權限。
-		var Mode = AppCfg.Inst.Get(KeysAppCfg.PermMode);
-		IsReadOnly = string.Equals(Mode, PermReadOnly, StringComparison.OrdinalIgnoreCase);
+		// 3: 選中模型按完整引用（供應商/模型id）比對；退裸 id、再退顯示名，兼容舊配置。
+		var configuredModel = effectiveReader.Get(KeysAppCfg.Model);
+		var match = Models.FirstOrDefault(x => str.Equals(ModelEntryRef.Of(x), configuredModel, StringComparison.Ordinal))
+			?? Models.FirstOrDefault(x => str.Equals(x.Id, configuredModel, StringComparison.Ordinal))
+			?? Models.FirstOrDefault(x => str.Equals(x.Name, configuredModel, StringComparison.Ordinal));
+		SelectedModelEntry = match ?? Models.FirstOrDefault();
+		if (match is null && !str.IsNullOrWhiteSpace(configuredModel)) {
+			// 配置引用不在目錄裡（例如供應商尚未配置）：保留原文交由引擎解析，不偽造條目。
+			if (!str.Equals(SelectedModel, configuredModel, StringComparison.Ordinal)) {
+				SelectedModel = configuredModel;
+			}
+		} else {
+			var selectedRef = SelectedModelEntry is null ? "" : ModelEntryRef.Of(SelectedModelEntry);
+			if (!str.Equals(SelectedModel, selectedRef, StringComparison.Ordinal)) {
+				SelectedModel = selectedRef;
+			}
+		}
 
-		// 3: 工作目錄；空串表示由 ResolveCwd 在建立會話時再決定。
-		Cwd = AppCfg.Inst.Get(KeysAppCfg.Cwd);
+		// 4: 權限模式。配置只認 `full`／`readonly`，其他值退回完全權限。
+		var mode = baseReader.Get(KeysAppCfg.PermMode);
+		IsReadOnly = string.Equals(mode, PermReadOnly, StringComparison.OrdinalIgnoreCase);
+
+		// 5: 工作目錄；空串表示由 ResolveCwd 在建立會話時再決定。
+		Cwd = configuredCwd;
 	}
 
-	[Doc("把當前選中的模型寫進會話中繼資料; 失敗只記狀態列, 不影響界面。")]
-	private partial async Task<nil> SaveSessModelAsync(SessMeta Meta, CT Ct) {
-		if (Store is null) {
-			return NIL;
-		}
+	private partial void WriteCfg<T>(Tsinswreng.CsKeyNode.IKeyNode<T> Key, T Value) {
 		try {
-			await Store.UpdateMeta(Meta, Ct);
-		} catch (Exception Ex) {
-			HandleErr(Ex);
-		}
-		return NIL;
-	}
-
-	private static partial void WriteCfg<T>(Tsinswreng.CsKeyNode.IKeyNode<T> Key, T Value) {
-		try {
-			// 寫入只落可寫源；沒有可寫源時 `SetNoSave` 回 false，不拋。
-			AppCfg.Inst.SetNoSave(Key, Value);
+			// 寫入只落可寫源；沒有可寫源時不寫，不拋。
+			CfgAccessor?.SetNoSave(Key, Value);
 		} catch (Exception) {
 			// 配置尚未 Setup 或存檔失敗不該讓 UI 命令崩掉；下一次保存還會再試。
 		}
@@ -380,6 +470,8 @@ public partial class VmMain {
 	}
 
 	protected override partial void HandleErr(Exception Ex) {
+		// 所有由 Fire 啟動的主窗體例外都經這裡；先留日誌再顯示，否則關窗後無從追查。
+		AppLog.Warn($"[VmMain] {Ex}");
 		StatusText = Todo.I18n($"錯誤：{Ex.Message}");
 	}
 
@@ -409,8 +501,8 @@ public partial class VmMain {
 
 	public partial str QuotaText {
 		get {
-			var Limit = QuotaLimit <= 0 ? "∞" : QuotaLimit.ToString();
-			return Todo.I18n($"配額 {QuotaUsed}/{Limit}");
+			var limit = QuotaLimit <= 0 ? "∞" : QuotaLimit.ToString();
+			return Todo.I18n($"配額 {QuotaUsed}/{limit}");
 		}
 	}
 

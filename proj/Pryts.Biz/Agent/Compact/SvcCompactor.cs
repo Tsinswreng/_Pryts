@@ -56,7 +56,10 @@ public class SvcCompactor : ICompactor {
 		//    投影與提示詞組裝共用同一份規則，故「估算的歷史」與「送給模型的歷史」是同一份東西。
 		var Msgs = await LoadMsgsAsync(SessId, Ct);
 		// 2: 未超過閾值就什麼都不做。空歷史沒什麼可壓，也走這條。
-		if (EstimateTokens(Msgs) <= Cfg.Cur.CompactThreshold) {
+		//    閾值按本會話的工作目錄解析（工作目錄白名單層）；不讀全局游標。
+		var Meta = await Store.Get(SessId, Ct);
+		var Threshold = Cfg.CurFor(SessId, Meta?.Cwd).CompactThreshold;
+		if (EstimateTokens(Msgs) <= Threshold) {
 			return false;
 		}
 
@@ -72,7 +75,9 @@ public class SvcCompactor : ICompactor {
 	""")]
 	public async Task<SessEv?> MaybeCompactEv(str SessId, CT Ct) {
 		var Msgs = await LoadMsgsAsync(SessId, Ct);
-		if (EstimateTokens(Msgs) <= Cfg.Cur.CompactThreshold) {
+		var Meta = await Store.Get(SessId, Ct);
+		var Threshold = Cfg.CurFor(SessId, Meta?.Cwd).CompactThreshold;
+		if (EstimateTokens(Msgs) <= Threshold) {
 			return null;
 		}
 		// 摘要生成與事件追加只有一份（ForceCompact）, 這裡只是把它的 bool 結果換成事件實體。
@@ -150,7 +155,10 @@ public class SvcCompactor : ICompactor {
 	async Task<str> Summarize(str SessId, IList<LlmMsg> Msgs, CT Ct) {
 		// 1: 把訊息渲染成文字。摘要只需要內容，不需要工具調用的結構。
 		//    上限取閾值的字元等價值：寧可摘要只看最近的部分，也不要摘要請求先超長。
-		var MaxChars = Math.Max(16000, Cfg.Cur.CompactThreshold * 8);
+		//    本會話的有效配置按工作目錄解析（審查架-3）。
+		var Meta = await Store.Get(SessId, Ct) ?? new SessMeta();
+		var CfgNow = Cfg.CurFor(SessId, Meta.Cwd);
+		var MaxChars = Math.Max(16000, CfgNow.CompactThreshold * 8);
 		// 1.1: 先把每條工具結果壓成短版。讀檔的工具結果動輒數 KB，是預算的主要消耗者；
 		//      不壓的話整體截斷會把中段（也就是較早的輪次）整段砍掉。
 		//      這裡回新清單，不改呼叫方給的訊息（它可能同時是日誌投影的結果）。
@@ -161,13 +169,13 @@ public class SvcCompactor : ICompactor {
 
 		// 摘要提示詞可由配置覆寫；空串表示用引擎內建的那一份。
 		// 這是「換摘要風格／語言」的入口，不動摘要的輸入與追加事件的流程。
-		var SysPrompt = str.IsNullOrWhiteSpace(Cfg.Cur.CompactPrompt)
+		var SysPrompt = str.IsNullOrWhiteSpace(CfgNow.CompactPrompt)
 			? SummarySystemPrompt
-			: Cfg.Cur.CompactPrompt;
+			: CfgNow.CompactPrompt;
 		// 模型走三層回退（審查需-7）: 壓縮跟主循環看的是「同一個會話」,
 		// 會話選了模型摘要也該用它——否則界面上換模型後壓縮仍打到舊模型。
 		// 取不到模型屬於配置缺失: 走摘要失敗路徑（空摘要不追加事件）, 不讓壓縮拖垮整輪。
-		var Model = ModelResolve.TryResolve(null, await Store.Get(SessId, Ct) ?? new SessMeta(), Cfg);
+		var Model = ModelResolve.TryResolve(null, Meta, Cfg);
 		var Req = new LlmReq {
 			Model = Model ?? "",
 			Msgs = [

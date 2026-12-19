@@ -2,10 +2,12 @@ namespace Pryts.Ui.Views.Main;
 
 using System.Collections.ObjectModel;
 using Pryts.Client.Infra.Cfg;
+using Pryts.Client.Infra.Workspace;
 using Pryts.Core.Agent;
 using Pryts.Core.Infra;
 using Pryts.Core.Session;
 using Pryts.Ui.Infra;
+using Tsinswreng.CsCfg;
 using Tsinswreng.CsCore;
 
 [Doc("""
@@ -30,8 +32,15 @@ public partial class VmMain : AppVmBase, IMk<VmMain> {
 	[Doc("供 `Mk()` 與依賴注入使用的無參構造器；解析不到服務時留 null。")]
 	protected partial VmMain();
 
-	[Doc("依賴注入用的構造器；兩個服務都由容器提供。")]
-	public partial VmMain(ISessionStore Store, IAgentSvc Agent);
+	[Doc("依賴注入用的構造器；服務由容器提供，缺項時由容器傳 null。")]
+	public partial VmMain(
+		ISessionStore Store
+		,IAgentSvc Agent
+		,ICfgReader? Cfg = null
+		,ILayeredCfgAccessor? CfgAccessor = null
+		,ISessCfgResolver? CfgResolver = null
+		,IWorkspaceSvc? Workspaces = null
+	);
 
 	[Doc("不注入依賴的建立方式；容器沒有註冊時由 `Di.DiOrMk` 退回它。")]
 	public static partial VmMain Mk();
@@ -45,13 +54,25 @@ public partial class VmMain : AppVmBase, IMk<VmMain> {
 	[Doc("會話服務；容器未註冊時為 null。")]
 	public IAgentSvc? Agent {get;set;}
 
+	[Doc("工作區服務；容器未註冊時為 null（分組退回以 Cwd 為鍵，且不可刪除工作區）。")]
+	public IWorkspaceSvc? Workspaces {get;set;}
+
+	[Doc("按工作目錄解析有效配置；容器未註冊時為 null（退回 Cfg／AppCfg）。")]
+	public ISessCfgResolver? CfgResolver {get;set;}
+
+	[Doc("全局配置讀者；容器未註冊時退回空的配置門面（只用鍵默認值）。")]
+	public ICfgReader? Cfg {get;set;}
+
+	[Doc("全局配置訪問器；容器未註冊時為 null（寫入為空操作）。")]
+	public ILayeredCfgAccessor? CfgAccessor {get;set;}
+
 	[Doc("兩個服務是否都已就緒。")]
 	public bool IsReady => Store is not null && Agent is not null;
 
 	[Doc("會話清單；由 `Load` 從存儲載入。")]
 	public ObservableCollection<SessMeta> Sessions {get;} = [];
 
-	[Doc("模型下拉的候選。")]
+	[Doc("新建會話可選的模型候選；來自有效配置目錄（供應商攤平後）。")]
 	public ObservableCollection<ModelEntry> Models {get;} = [];
 
 	[Doc("當前選中的會話。")]
@@ -64,42 +85,50 @@ public partial class VmMain : AppVmBase, IMk<VmMain> {
 		}
 	}
 
-	[Doc("下拉選中的模型條目；顯示 Name，寫回與請求一律取 Id。")]
+	[Doc("下拉選中的模型條目；顯示 Name，寫回與比對一律用完整模型引用（供應商/模型id）。")]
 	public ModelEntry? SelectedModelEntry {
 		get;
 		set {
 			if (SetProperty(ref field, value)) {
-				if (value is not null && !str.Equals(SelectedModel, value.Id, StringComparison.Ordinal)) {
-					SelectedModel = value.Id;
+				if (value is not null) {
+					var modelRef = ModelEntryRef.Of(value);
+					if (!str.Equals(SelectedModel, modelRef, StringComparison.Ordinal)) {
+						SelectedModel = modelRef;
+					}
 				}
 			}
 		}
 	}
 
-	[Doc("把選中的模型寫進會話中繼資料；實現在 .Impl.cs。")]
-	private partial Task<nil> SaveSessModelAsync(SessMeta Meta, CT Ct);
-
 	[Doc("""
-	當前選中的模型；變動時寫回配置, 並更新當前會話的中繼資料。
+	新建會話的默認模型引用（供應商/模型id；無供應商時裸 id）。
 
-	*為何要寫回會話*: 頂欄的模型下拉如果不影響請求, 它就只是一個裝飾。
-	引擎每輪從會話中繼資料取模型(見 `SvcAgent.ResolveModel`), 故選中值必須落到會話上。
+	*單一真相*：模型選擇分兩層，各有唯一寫入者——
+	`KeysAppCfg.Model` 是全域新建會話默認，由設定頁寫入；
+	`SessMeta.Model` 是會話級當前模型，由 `VmChat`（含 `/model`）寫入。
+	本類的 `SelectedModel` 只是界面狀態：從有效配置載入、建立新會話時當種子，
+	不寫回全域配置、也不改當前會話中繼資料，避免與上述兩個寫入者互相覆蓋。
 	""")]
 	public str? SelectedModel {
 		get;
 		set {
 			if (SetProperty(ref field, value)) {
-				if (SelectedModelEntry?.Id != value) {
-					SelectedModelEntry = Models.FirstOrDefault(x => str.Equals(x.Id, value, StringComparison.Ordinal));
-				}
-				if (!IsInited) {
-					return;
-				}
-				WriteCfg(KeysAppCfg.Model, value ?? "");
-				// 選中模型要落到當前會話, 否則下一輪請求還是用會話原本的模型。
-				if (SelectedSession is { } Cur && !str.IsNullOrWhiteSpace(value)) {
-					Cur.Model = value;
-					Fire(SaveSessModelAsync(Cur, default));
+				var modelRef = value ?? "";
+				var entry = Models.FirstOrDefault(x => str.Equals(ModelEntryRef.Of(x), modelRef, StringComparison.Ordinal))
+					?? Models.FirstOrDefault(x => str.Equals(x.Id, modelRef, StringComparison.Ordinal))
+					?? Models.FirstOrDefault(x => str.Equals(x.Name, modelRef, StringComparison.Ordinal));
+				if (entry is not null) {
+					var canonical = ModelEntryRef.Of(entry);
+					if (!str.Equals(modelRef, canonical, StringComparison.Ordinal)) {
+						// 裸 id 或顯示名要收斂成完整引用，讓存進會話中繼資料的值與 VmChat 同形狀。
+						SelectedModel = canonical;
+						return;
+					}
+					if (!ReferenceEquals(SelectedModelEntry, entry)) {
+						SelectedModelEntry = entry;
+					}
+				} else if (SelectedModelEntry is not null) {
+					SelectedModelEntry = null;
 				}
 			}
 		}
@@ -260,24 +289,25 @@ public partial class VmMain : AppVmBase, IMk<VmMain> {
 	[Doc("在指定工作區新建會話；不改變全局 Cwd。")]
 	public partial void NewSessionAt(str Cwd);
 
-	[Doc($$"""
+	[Doc("""
 	新建工作區：彈資料夾選擇器，選定目錄即成為新工作區，
 	並把第一個會話建在裡面。這是「工作區」唯一的實體——
 	某個目錄下有會話，它就是工作區（側欄按 Cwd 分組）。
-	選擇器由視圖注入（{{nameof(PickFolderAsync)}}）；
-	null（測試或無視圖環境）時回退到用 ResolveCwd() 直接建。
+	選擇器由視圖注入（PickFolder）；未注入（環境不支援）或使用者取消時，
+	在狀態列提示並記日誌，不建會話，也不回退到其他目錄。
 	""")]
 	public partial void NewWorkspace();
 
-	[Doc("新建工作區的異步本體；PickFail 時只記狀態列。")]
-	private partial Task<nil> NewWorkspaceAsync(CT Ct);
+	[Doc("新建工作區的異步本體；選擇器取消或不可用時寫狀態列，不建會話。")]
+	public partial Task<nil> NewWorkspaceAsync(CT Ct);
 
 	[Doc($$"""
 	資料夾選擇器的可替換入口；由視圖在 Build 時注入系統實現。
-	回 null 表示使用者取消或環境不支援——兩者都不算錯誤。
+	參數是取消權杖，實現應在開啟前後尊重取消。
+	回 null 表示使用者取消或環境不支援——兩者都不算錯誤，但呼叫方會寫狀態列與日誌。
 	測試注入假實現即可斷言「沒有默認目錄時會先問」。
 	""")]
-	public Func<Task<str?>>? PickFolderAsync {get;set;}
+	public Func<CT, Task<str?>>? PickFolder {get;set;}
 
 	[Doc("分叉指定會話並選中新會話。")]
 	public partial void ForkSession(SessMeta Meta);
@@ -285,8 +315,11 @@ public partial class VmMain : AppVmBase, IMk<VmMain> {
 	[Doc("分叉會話的異步本體。")]
 	private partial Task<nil> ForkSessionAsync(SessMeta Meta, CT Ct);
 
-		[Doc("新建會話的異步本體；Cwd 為 null 時：有默認工作目錄就用它，沒有就先選資料夾。")]
+	[Doc("新建會話的異步本體；Cwd 為 null 時：有默認工作目錄就用它，沒有就先選資料夾。")]
 	private partial Task<nil> NewSessionAtAsync(str? Cwd, CT Ct);
+
+	[Doc("從可替換的 PickFolder 入口取得資料夾；取消或不可用時寫狀態列／日誌並回 null。")]
+	private partial Task<str?> PickFolderOrReport(CT Ct);
 
 	[Doc("切換權限模式並寫回配置。")]
 	public partial void TogglePerm();
@@ -300,8 +333,20 @@ public partial class VmMain : AppVmBase, IMk<VmMain> {
 	[Doc("從存儲載入會話清單。")]
 	public partial Task<nil> Load(CT Ct);
 
+	[Doc("載入會話清單的共用實現；有 PreferredSessId 時優先選中它，ActivatePreferred 為真時通知對話區開啟。")]
+	private partial Task<nil> LoadCore(CT Ct, str PreferredSessId, bool ActivatePreferred);
+
+	[Doc("清單重讀後若有指定的會話 id 就選中它；Activate 為真時通知對話區開啟。回傳是否找到並選中。")]
+	private partial bool TrySelectPreferred(str PreferredSessId, bool Activate);
+
 	[Doc("對話區切到新會話（重新生成／fork）時同步選中項；不在清單裡就重讀一次。")]
 	public partial void OnSessionSwitched(str SessId);
+
+	[Doc("會話中繼資料被外部修改（例如 `/cwd`）時的通知入口；重讀清單並保持選中。")]
+	public partial void OnSessionMetaChanged(str SessId);
+
+	[Doc("會話中繼資料變更後的重讀本體；依 id 更新選中項但不重新開啟對話區。")]
+	public partial Task<nil> OnSessionMetaChangedAsync(str SessId, CT Ct);
 
 	[Doc("當前會話被刪除時的同步入口；切到下一個會話。")]
 	public partial void OnSessionDeleted(str SessId);
@@ -312,11 +357,11 @@ public partial class VmMain : AppVmBase, IMk<VmMain> {
 	[Doc("新建會話的異步實現。")]
 	public partial Task<nil> NewSessionAsync(CT Ct);
 
-	[Doc("從配置載入模型、權限與工作目錄；配置未建立時退回默認值。")]
+	[Doc("從有效配置載入模型、權限與工作目錄；配置未建立時退回默認值。")]
 	private partial void LoadCfg();
 
 	[Doc("把一個配置值寫回可寫源；沒有可寫源時靜默略過。")]
-	private static partial void WriteCfg<T>(Tsinswreng.CsKeyNode.IKeyNode<T> Key, T Value);
+	private partial void WriteCfg<T>(Tsinswreng.CsKeyNode.IKeyNode<T> Key, T Value);
 
 	[Doc("解析新建會話用的工作目錄：配置優先；沒有配置時回空串——呼叫方應先彈選擇器，堅決不以 exe 目錄當工作區。")]
 	private partial str ResolveCwd();
@@ -340,7 +385,7 @@ public partial class VmMain : AppVmBase, IMk<VmMain> {
 	[Doc("把 token 數格式化成 K／M／B。")]
 	private static partial str FmtTokens(i64 N);
 
-	[Doc("錯誤出口：寫進狀態列與日誌（調-2），不讓例外逃出 UI 回調。")]
+	[Doc("錯誤出口：寫進狀態列與日誌（調-1），不讓例外逃出 UI 回調。")]
 	protected override partial void HandleErr(Exception Ex);
 
 	[Doc($$"""

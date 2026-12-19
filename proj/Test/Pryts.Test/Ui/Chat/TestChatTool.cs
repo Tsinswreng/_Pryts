@@ -17,4 +17,16 @@ public partial class TestVmChat {
 
 	[Doc("思考列預覽不被手動截短；純思考不顯示底部操作列，展開箭頭由獨立控件顯示。")]
 	public partial Task<nil> Chat_Assistant_ThinkingPreviewAndActions(obj? O);
+
+	[Doc("助手動作明細與複製來源隨串流後到達的思考／正文／用量更新；不是建樹時快照。")]
+	public partial Task<nil> Chat_Assistant_ActionsTrackStreaming(obj? O);
+
+	[Doc("IsStreaming 變更要通知 WrappedText／HasBody／ShowActions 等衍生屬性。")]
+	public partial Task<nil> Chat_Assistant_StreamingChangeNotifiesDerived(obj? O);
+
+	[Doc("思考首行預覽快取：追加增量只攤銷新增片段，粗體記號移除且閉合後不再重算。")]
+	public partial Task<nil> Chat_Assistant_ThinkingPreviewIncremental(obj? O);
+
+	[Doc("圖片型別由檔頭魔數判定，不看副檔名；未知格式回 null。")]
+	public partial Task<nil> Chat_ImageSniff_RecognizesMagicBytes(obj? O);
 }

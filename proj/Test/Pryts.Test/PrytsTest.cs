@@ -7,6 +7,7 @@ using Pryts.Test.Agent.Web;
 using Pryts.Test.Agent.Mcp;
 using Pryts.Test.Agent.Skills;
 using Pryts.Test.Client;
+using Pryts.Test.Config;
 using Pryts.Test.Agent.Engine;
 using Pryts.Test.Agent.Session;
 using Pryts.Test.Agent.Acp;
@@ -63,6 +64,8 @@ public class PrytsTester : Tester{
 		this.AddTester<TestSkillRoots>();
 		// 模型清單的解析(容錯為主)。
 		this.AddTester<TestModelsCfg>();
+		// 配置與架構：工作區註冊/移除、路徑正規化、安全鍵白名單、會話級配置解析、/cwd。
+		this.AddTester<TestConfigArch>();
 		this.AddTester<TestHeadless>();
 		// Headless Runner 三入口(run/list/delete)的端到端用例：真存儲＋假引擎，
 		// 覆蓋退出碼語義與等標題把手。

@@ -71,10 +71,9 @@
 		 故只有 Ui 這一層引用它（見 Pryts.Ui.csproj），各入口層只引用 Ui。 -->
 
 <ItemGroup>
-		<!-- 本地客戶端後端與契約：宿主要組裝客戶端設施（AppCfg／儲存區／語言包來源），故在這一層引用。 -->
+		<!-- 共享契約與遠程客戶端；本地後端（Pryts.Biz.LocalClient）由各本地入口宿主自行引用。 -->
 		<ProjectReference Include="$(MSBuildThisFileDirectory)../Pryts.Client/Pryts.Client.csproj" />
 		<ProjectReference Include="$(MSBuildThisFileDirectory)../Pryts.Client.Net/Pryts.Client.Net.csproj" />
-		<ProjectReference Include="$(MSBuildThisFileDirectory)../Pryts.Biz.LocalClient/Pryts.Biz.LocalClient.csproj" />
 	</ItemGroup>
 
 </Project>

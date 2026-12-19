@@ -51,6 +51,19 @@ public class AgentCfg{
 
 [Doc("引擎配置的來源。宿主在裝配時提供; 引擎每次取當前值, 以便界面改配置後即時生效。")]
 public interface IAgentCfgSrc{
-	[Doc("當前的引擎配置。")]
+	[Doc("當前的引擎配置（無會話上下文時；通常是全局兩層）。")]
 	AgentCfg Cur {get;}
+
+	[Doc($$"""
+	按會話與工作目錄解析配置（審查架-3／功-6）。
+	*為何需要*: 工作目錄層 `.pryts.jsonc` 的覆蓋是相對於某個會話的工作目錄而成立的；
+	全域門面只能表示「最後一次切到哪」，並行會話或快速切換會讀錯層。
+	引擎、工具與旁路生成（標題、壓縮）都經本方法取當前會話的有效配置。
+	默認回 {{nameof(Cur)}}: 不支援工作目錄解析的實現（測試樁）維持全局行為。
+	#Prm[{{nameof(SessId)}}][會話 id；可為空串。]
+	#Prm[{{nameof(Cwd)}}][會話工作目錄；空時回全局配置。]
+	""")]
+	AgentCfg CurFor(str? SessId, str? Cwd) {
+		return Cur;
+	}
 }

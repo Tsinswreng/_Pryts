@@ -54,7 +54,9 @@ public partial class BashTool {
 		TimeoutMs = Math.Min(TimeoutMs, MaxTimeoutMs);
 
 		// 3: 命令閘門。危險命令在找 bash、起進程之前就攔下。
-		if (!TryCmdGate(Command, AllowDangerous, out var GateError, out var BypassNotice)) {
+		//    配置按本次調用的會話與工作目錄解析（審查架-3）；不讀全局游標。
+		var CfgCur = Cfg?.CurFor(Ctx.SessId, Ctx.Cwd);
+		if (!TryCmdGate(Command, CfgCur, AllowDangerous, out var GateError, out var BypassNotice)) {
 			return ToolOuts.Err(GateError!);
 		}
 
@@ -274,13 +276,14 @@ public partial class BashTool {
 
 	private partial bool TryCmdGate(
 		str Command
+		,AgentCfg? CfgCur
 		,bool AllowDangerous
 		,out str? BlockError
 		,out str? BypassNotice
 	) {
 		BlockError = null;
 		BypassNotice = null;
-		if (Cfg is null || !Cfg.Cur.CmdGateEnabled) {
+		if (CfgCur is null || !CfgCur.CmdGateEnabled) {
 			return true;
 		}
 
@@ -294,7 +297,7 @@ public partial class BashTool {
 		// 2: 內建預設正則＋配置自訂規則的合併清單。
 		//    GetMergedGateRules 保證預設 6 條恆在, 自訂規則疊加其後——
 		//    不再是「配置即替換」。
-		if (Hit is null && TryMatchCmdGate(GetMergedGateRules(Cfg.Cur.CmdGateRulesJson), Command, out var RuleHit)) {
+		if (Hit is null && TryMatchCmdGate(GetMergedGateRules(CfgCur.CmdGateRulesJson), Command, out var RuleHit)) {
 			Hit = RuleHit;
 		}
 

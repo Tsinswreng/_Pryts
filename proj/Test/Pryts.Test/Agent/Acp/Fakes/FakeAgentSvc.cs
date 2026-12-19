@@ -78,4 +78,34 @@ public partial class FakeAgentSvc : IAgentSvc {
 	#See[{{nameof(IAgentSvc.Follow)}}]
 	""")]
 	public partial IAsyncEnumerable<SessEv> Follow(str SessId, CT Ct);
+
+	[Doc("種子版建立會話；寫進 Store（若有）。")]
+	public partial Task<SessMeta> CreateSessV2(SessMeta Seed, CT Ct);
+
+	[Doc("排隊投遞；本假件不支援。")]
+	public partial Task<str> Send(PromptReq Req, EMsgSlot Slot, IAgentEvSink? Sink, CT Ct);
+
+	[Doc("切換工作目錄；記錄呼叫並更新 Store（若有）。")]
+	public partial Task SetCwd(str SessId, str NewCwd, CT Ct);
+
+	[Doc("定位最後一條用戶訊息；本假件回 null。")]
+	public partial Task<LastUserMsgLoc?> FindLastUserMsg(str SessId, CT Ct);
+
+	[Doc("是否有一輪在跑；本假件恆 false。")]
+	public partial bool IsTurnRunning(str SessId);
+
+	[Doc("標題生成把手；本假件恆 null。")]
+	public partial Task? LastTitleWork { get; }
+
+	[Doc("日誌改寫；本假件不支援。")]
+	public partial Task Rewind(str SessId, str BeforeEvId, CT Ct);
+
+	[Doc("刪輪改寫；本假件不支援。")]
+	public partial Task RewindTurn(str SessId, str TurnStartId, CT Ct);
+
+	[Doc("刪輪改寫；本假件不支援。")]
+	public partial Task DeleteTurn(str SessId, str TurnStartEvId, CT Ct);
+
+	[Doc("收到的 SetCwd 呼叫記錄：(會話 id, 新目錄)。")]
+	public List<(str SessId, str Cwd)> SetCwds { get; } = [];
 }

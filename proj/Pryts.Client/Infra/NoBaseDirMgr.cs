@@ -1,13 +1,14 @@
-namespace Pryts.Biz.LocalClient.Infra;
+namespace Pryts.Client.Infra;
 
 using Pryts.Core;
 
 using Pryts.Core.Infra;
-using Pryts.Client.Infra;
-using Pryts.Client.Infra.Cfg;
 
 [Doc($$"""
 沒有檔案系統的宿主（Browser／WASM）用的 {nameof(I_GetBaseDir)} 實現。
+
+*為何放在 Client 而不是 LocalClient*: 這是純粹的宿主能力替身，不涉及本地檔案實作；
+Browser 只引用 Core／Client，不能為了這個 stub 拖入整個 LocalClient（審查架-1）。
 
 *為何不直接給一個路徑*：WASM 下的「當前目錄」是虛擬的，任何寫入都必定失敗且沒有提示，
 於是一個看起來成功的日誌檔實際上一行也沒寫。在這裡明確拋出，

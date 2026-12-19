@@ -10,8 +10,6 @@ global using Pryts.Client.Infra;
 global using Pryts.Client.Infra.Cfg;
 global using Pryts.Client.Infra.I18n;
 global using Tsinswreng.CsCfg;
-global using Pryts.Biz.LocalClient.Infra;
-global using Pryts.Biz.LocalClient.Infra.Cfg;
 global using Tsinswreng.CsErr;
 
 global using GUT = Avalonia.Controls.GridUnitType;

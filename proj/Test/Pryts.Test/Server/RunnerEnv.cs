@@ -57,7 +57,7 @@ internal sealed class StaticBaseDir(str Dir) : Pryts.Core.Infra.I_GetBaseDir{
 /// 引擎假件: 薄封裝 FakeAgentSvc。
 /// OnPrompt 按腳本彈停止原因(空了回 end_turn); 標題把手可注入以驗證等待行爲;
 /// 建會話走真存儲, list/delete 才有東西可看。
-internal sealed class FakeHeadlessAgent : FakeAgentSvc, IAgentSvc{
+internal sealed class FakeHeadlessAgent : FakeAgentSvc, IAgentSvc, ISessQuerySvc{
 
 	/// 腳本: 每次 Prompt 彈一個停止原因; 空了回 end_turn。
 	public Queue<str> StopScript {get;} = [];
@@ -70,8 +70,8 @@ internal sealed class FakeHeadlessAgent : FakeAgentSvc, IAgentSvc{
 			StopScript.Count > 0 ? StopScript.Dequeue() : "end_turn");
 	}
 
-	// 顯式接口實現: 不依賴「派生類 public 成員會否被接口映射採用」的細節規則——
-	// 接口默認實現(null)在部分調度路徑下可能搶先, 顯式實現保證 IAgentSvc.LastTitleWork
-	// 一定讀到 TitleWork。
-	Task? IAgentSvc.LastTitleWork => TitleWork;
+	// 顯式接口實現: 不依賴「派生類 public 成員會否被接口映射採用」的細節規則。
+	// `LastTitleWork` 是拆分後的 ISessQuerySvc 成員（IAgentSvc 繼承它），
+	// 故顯式實現要寫在宣告該成員的接口上。
+	Task? ISessQuerySvc.LastTitleWork => TitleWork;
 }

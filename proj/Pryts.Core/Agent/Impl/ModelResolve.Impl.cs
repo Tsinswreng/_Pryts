@@ -22,7 +22,7 @@ public static partial class ModelResolve {
 		if (!str.IsNullOrWhiteSpace(Meta.Model)) {
 			return Meta.Model;
 		}
-		var Cur = Cfg.Cur.Model;
+		var Cur = Cfg.CurFor(Meta.Id, Meta.Cwd).Model;
 		return str.IsNullOrWhiteSpace(Cur) ? null : Cur;
 	}
 }

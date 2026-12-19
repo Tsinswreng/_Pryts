@@ -42,14 +42,23 @@ public static partial class AppTheme {
 	[Doc("次要文字色（說明、狀態列）；同時是未選中頁籤與底部「更多」的文字色。")]
 	public static readonly IBrush TextSecondary = new SolidColorBrush(Color.Parse("#DDE5EF"));
 
+	[Doc("危險動作按鈕的底色值；同時供 Fluent 資源與畫筆使用，避免兩份十六進位字面量。")]
+	public static readonly Color DangerBgColor = Color.Parse("#9B2424");
+
+	[Doc("危險動作按鈕 hover 的底色值。")]
+	public static readonly Color DangerHoverBgColor = Color.Parse("#B83030");
+
+	[Doc("危險動作按鈕按下時的底色值。")]
+	public static readonly Color DangerPressedBgColor = Color.Parse("#7A1818");
+
 	[Doc("危險動作按鈕的底色；白字壓上去要看得清。")]
-	public static readonly IBrush DangerBg = new SolidColorBrush(Color.Parse("#9B2424"));
+	public static readonly IBrush DangerBg = new SolidColorBrush(DangerBgColor);
 
 	[Doc("危險動作按鈕 hover 的底色。")]
-	public static readonly IBrush DangerHoverBg = new SolidColorBrush(Color.Parse("#B83030"));
+	public static readonly IBrush DangerHoverBg = new SolidColorBrush(DangerHoverBgColor);
 
 	[Doc("危險動作按鈕按下時的底色。")]
-	public static readonly IBrush DangerPressedBg = new SolidColorBrush(Color.Parse("#7A1818"));
+	public static readonly IBrush DangerPressedBg = new SolidColorBrush(DangerPressedBgColor);
 
 	[Doc("輔助文字色；提升對比後在深色底上仍清楚可讀。")]
 	public static readonly IBrush TextMuted = new SolidColorBrush(Color.Parse("#C3CDDB"));
@@ -67,13 +76,34 @@ public static partial class AppTheme {
 	public static readonly IBrush Accent = new SolidColorBrush(Color.Parse("#69B4FF"));
 
 	[Doc("主要按鈕的填色；與 OnAccent 搭配，對比達 4.5 以上。")]
-	public static readonly IBrush AccentBg = new SolidColorBrush(Color.Parse("#2563EB"));
+	public static readonly Color AccentBgColor = Color.Parse("#2563EB");
+
+	[Doc("主要按鈕 hover 的填色值。")]
+	public static readonly Color AccentHoverBgColor = Color.Parse("#1D4ED8");
+
+	[Doc("主要按鈕按下時的填色值。")]
+	public static readonly Color AccentPressedBgColor = Color.Parse("#1E40AF");
+
+	[Doc("Fluent 系統強調色資源：深色第三階；由同一個色值表派生。")]
+	public static readonly Color SystemAccentDark3Color = Color.Parse("#172E7A");
+
+	[Doc("Fluent 系統強調色資源：淺色第一階。")]
+	public static readonly Color SystemAccentLight1Color = Color.Parse("#3B82F6");
+
+	[Doc("Fluent 系統強調色資源：淺色第二階。")]
+	public static readonly Color SystemAccentLight2Color = Color.Parse("#60A5FA");
+
+	[Doc("Fluent 系統強調色資源：淺色第三階。")]
+	public static readonly Color SystemAccentLight3Color = Color.Parse("#93C5FD");
+
+	[Doc("主要按鈕的填色；與 OnAccent 搭配，對比達 4.5 以上。")]
+	public static readonly IBrush AccentBg = new SolidColorBrush(AccentBgColor);
 
 	[Doc("主要按鈕 hover 的填色。")]
-	public static readonly IBrush AccentHoverBg = new SolidColorBrush(Color.Parse("#1D4ED8"));
+	public static readonly IBrush AccentHoverBg = new SolidColorBrush(AccentHoverBgColor);
 
 	[Doc("主要按鈕按下時的填色。")]
-	public static readonly IBrush AccentPressedBg = new SolidColorBrush(Color.Parse("#1E40AF"));
+	public static readonly IBrush AccentPressedBg = new SolidColorBrush(AccentPressedBgColor);
 
 	[Doc("壓在 AccentBg／DangerBg 上的文字色。")]
 	public static readonly IBrush OnAccent = new SolidColorBrush(Color.Parse("#FFFFFF"));
@@ -340,23 +370,8 @@ public static partial class AppTheme {
 	[Doc("建立按鈕按下的全域樣式。")]
 	private static partial Style BuildButtonPressedStyle();
 
-	[Doc("建立主要動作按鈕（Accent 底色、白字）的樣式。")]
-	private static partial Style BuildPrimaryButtonStyle();
-
-	[Doc("建立主要動作按鈕 hover 的樣式。")]
-	private static partial Style BuildPrimaryButtonHoverStyle();
-
-	[Doc("建立主要動作按鈕按下的樣式。")]
-	private static partial Style BuildPrimaryButtonPressedStyle();
-
-	[Doc("建立危險動作按鈕（刪除、確認破壞性操作）的樣式。")]
-	private static partial Style BuildDangerButtonStyle();
-
-	[Doc("建立危險動作按鈕 hover 的樣式。")]
-	private static partial Style BuildDangerButtonHoverStyle();
-
-	[Doc("建立危險動作按鈕按下的樣式。")]
-	private static partial Style BuildDangerButtonPressedStyle();
+	[Doc("加入指定按鈕類別的填色、hover 與按下樣式；三者形狀相同，集中由一個方法建立。")]
+	private static partial void AddFilledButtonStyles(str ClassName, IBrush Bg, IBrush HoverBg, IBrush PressedBg);
 
 	[Doc("建立停用按鈕的樣式；保留可讀文字，不用低透明度把字淡掉。")]
 	private static partial Style BuildButtonDisabledStyle();
@@ -375,6 +390,9 @@ public static partial class AppTheme {
 
 	[Doc("建立下拉框取得焦點時的樣式；邊框改用強調色。")]
 	private static partial Style BuildComboFocusStyle();
+
+	[Doc("建立焦點樣式：邊框改用強調色；輸入框與下拉框共用同一形狀。")]
+	private static partial Style MkFocusStyle(Func<Selector?, Selector> SelectorFn, AvaloniaProperty BorderBrushProperty, AvaloniaProperty BorderThicknessProperty);
 
 	[Doc("""
 	全域樣式使用的類名常量。

@@ -73,10 +73,63 @@ public partial class SubagentTool {
 			);
 		}
 
+		// 3.5: 子智能體模型選擇授權（照 dsh 語義）。
+		//      先取得／記錄本會話的策略快照（子會話沿 ParentId 繼承），再校驗顯式 model。
+		var PolicySrc = ModelPolicy ?? Cfg as ISubagentModelPolicySrc;
+		SubagentModelSessionPolicy? SessionPolicy = null;
+		if (PolicySrc is not null) {
+			try {
+				SessionPolicy = await SubagentModelPolicyResolver.ResolveAsync(
+					Store, Ctx.SessId, PolicySrc, Ct
+				);
+			} catch (Exception ex) when (ex is not OperationCanceledException) {
+				return ToolOuts.Err($"Failed to resolve the subagent model-selection policy: {ex.Message}");
+			}
+		}
+		// 開啟時必須有非空允許清單（dsh: enabled 且清單為空是無效配置）；否則連默認派子都拒絕。
+		if (SessionPolicy is not null && SessionPolicy.Enabled && SessionPolicy.AllowedRoutes.Count == 0) {
+			return ToolOuts.Err(
+				"Subagent model selection is enabled but no models are allowed for this session; "
+				+ "add at least one allowed model in settings."
+			);
+		}
+		str? ExplicitModel = null;
+		if (Model is not null) {
+			// 顯式傳了 model 就必須是有效選項：空串、開關關閉都拒絕，不靜默忽略。
+			if (str.IsNullOrWhiteSpace(Model)) {
+				return ToolOuts.Err(
+					"Argument `model` must not be empty; omit it to inherit the parent/default model."
+				);
+			}
+			if (SessionPolicy is null || !SessionPolicy.Enabled) {
+				return ToolOuts.Err(
+					"Subagent model selection is disabled for this session; "
+					+ "omit `model` to inherit the parent/default model."
+				);
+			}
+			SubagentModelRoute? Route;
+			try {
+				Route = PolicySrc!.ResolveRoute(Model);
+			} catch (Exception ex) when (ex is not OperationCanceledException) {
+				return ToolOuts.Err($"Failed to resolve model `{Model}`: {ex.Message}");
+			}
+			if (Route is null) {
+				return ToolOuts.Err($"Model `{Model}` was not found in the current model catalog.");
+			}
+			if (!SessionPolicy.Allows(Route)) {
+				return ToolOuts.Err(
+					$"Subagent model `{Route.Provider}/{Route.Model}` "
+					+ "is not in the allowed model list for this session."
+				);
+			}
+			// 以解析後的精確「供應商/模型id」送給子會話，避免裸 id 在子輪解析到別家供應商。
+			ExplicitModel = $"{Route.Provider}/{Route.Model}";
+		}
+
 		// 4: 會話級子智能體數量上限。先預留名額，再建立子會話；
 		//    `await Prompt` 之前就佔住配額，否則並行調用會全部看到 running=0。
 		//    0 表示不限。
-		var Limit = Cfg?.Cur.SubagentMaxPerSess ?? 4;
+		var Limit = Cfg?.CurFor(Ctx.SessId, Ctx.Cwd).SubagentMaxPerSess ?? 4;
 		var ChildId = SessEvMk.NewId();
 		var Reserved = false;
 		if (Limit > 0) {
@@ -99,7 +152,7 @@ public partial class SubagentTool {
 		if (str.IsNullOrWhiteSpace(ChildCwd) || !Directory.Exists(ChildCwd)) {
 			return ToolOuts.Err($"Subagent working directory does not exist: {ChildCwd}");
 		}
-		var ChildModel = str.IsNullOrWhiteSpace(Model) ? Parent?.Model : Model;
+		var ChildModel = ExplicitModel ?? Parent?.Model;
 
 		// 6: 建子會話——走引擎的種子入口（審查工-6／擴-3）: ParentId、預生成 id
 		//    都進得來, 引擎建立流程的登記對子會話同樣生效, 不再直連存儲。

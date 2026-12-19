@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Pryts.Core.Agent;
 using Pryts.Core.Llm;
 using Pryts.Core.Session;
+using Pryts.Client.Infra.Workspace;
 using Pryts.Client.Infra.Cfg;
 using Pryts.Ui.Views.Main;
 using Pryts.Ui.Views.SessionList;
@@ -23,6 +24,21 @@ public partial class TestUi {
 		this.AddTestCase(nameof(SessionList_Delete_NonCurrentReloads), SessionList_Delete_NonCurrentReloads!);
 		this.AddTestCase(nameof(MainVm_DeleteCurrent_SelectsNext), MainVm_DeleteCurrent_SelectsNext!);
 		this.AddTestCase(nameof(MainVm_ModelNameAndId_UsesId), MainVm_ModelNameAndId_UsesId!);
+		this.AddTestCase(nameof(MainVm_NewSession_ActivatesOnce), MainVm_NewSession_ActivatesOnce!);
+		this.AddTestCase(nameof(MainVm_NewSession_PickerUsedWhenNoCwd), MainVm_NewSession_PickerUsedWhenNoCwd!);
+		this.AddTestCase(nameof(MainVm_NewSession_PickerCancel_ShowsStatus), MainVm_NewSession_PickerCancel_ShowsStatus!);
+		this.AddTestCase(nameof(MainVm_NewSession_PickerUnsupported_ShowsStatus), MainVm_NewSession_PickerUnsupported_ShowsStatus!);
+		this.AddTestCase(nameof(MainVm_NewWorkspace_RegistersAndCreates), MainVm_NewWorkspace_RegistersAndCreates!);
+		this.AddTestCase(nameof(MainVm_OnSessionMetaChanged_UpdatesMeta), MainVm_OnSessionMetaChanged_UpdatesMeta!);
+		this.AddTestCase(nameof(SessionList_DeleteWorkspace_UnregistersKeepsSessions), SessionList_DeleteWorkspace_UnregistersKeepsSessions!);
+		this.AddTestCase(nameof(MainVm_FeedStat_AccumulatesAndFormats), MainVm_FeedStat_AccumulatesAndFormats!);
+		this.AddTestCase(nameof(MainVm_SelectedModel_UsesProviderRef), MainVm_SelectedModel_UsesProviderRef!);
+		this.AddTestCase(nameof(MainVm_LoadCfg_UsesProviderCatalog), MainVm_LoadCfg_UsesProviderCatalog!);
+		this.AddTestCase(nameof(Projector_RegisteredWorkspaces_AndUngrouped), Projector_RegisteredWorkspaces_AndUngrouped!);
+		this.AddTestCase(nameof(Projector_Search_FiltersTitleAndCwd), Projector_Search_FiltersTitleAndCwd!);
+		this.AddTestCase(nameof(Projector_SortByNameAndRecent_PinsFirst), Projector_SortByNameAndRecent_PinsFirst!);
+		this.AddTestCase(nameof(Projector_ArchivedExcluded), Projector_ArchivedExcluded!);
+		this.AddTestCase(nameof(Projector_NoService_FallsBackToCwd), Projector_NoService_FallsBackToCwd!);
 	}
 
 	public partial async Task<nil> MainVm_Load_PopulatesAndSelectsFirst(obj? O) {
@@ -247,6 +263,203 @@ public partial class TestUi {
 		T(Store.Metas.Count == 1 && Store.Metas[0].Model == "model-id-1", "會話中繼資料應存 Id");
 		return NIL;
 	}
+
+	public partial async Task<nil> MainVm_NewSession_ActivatesOnce(obj? O) {
+		var T = Assert.IsTrue;
+		var store = new FakeSessionStore();
+		var agent = new FakeAgentSvc(store);
+		var vm = VmMain.Mk(store, agent);
+		var activated = new List<str>();
+		vm.SessionActivated = id => activated.Add(id);
+		vm.Cwd = "/tmp/once";
+
+		await vm.NewSessionAsync(CancellationToken.None);
+
+		T(activated.Count == 1, $"新建會話只該開啟一次，實際 {activated.Count} 次");
+		T(activated.Count == 1 && activated[0] == vm.SelectedSession?.Id, "開啟的 id 應是新建的會話");
+		return NIL;
+	}
+
+	public partial async Task<nil> MainVm_NewSession_PickerUsedWhenNoCwd(obj? O) {
+		var T = Assert.IsTrue;
+		var store = new FakeSessionStore();
+		var agent = new FakeAgentSvc(store);
+		var vm = VmMain.Mk(store, agent);
+		vm.Cwd = "";
+		var picked = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pryts-picked-session");
+		vm.PickFolder = _ => Task.FromResult<str?>(picked);
+
+		await vm.NewSessionAsync(CancellationToken.None);
+
+		T(store.Metas.Count == 1, $"應創建 1 個會話，實際 {store.Metas.Count}");
+		T(agent.LastCwd == System.IO.Path.GetFullPath(picked), $"應使用選擇的目錄，實際 {agent.LastCwd}");
+		T(vm.StatusText.Contains("已新建會話"), $"狀態列應說明已新建，實際：{vm.StatusText}");
+		return NIL;
+	}
+
+	public partial async Task<nil> MainVm_NewSession_PickerCancel_ShowsStatus(obj? O) {
+		var T = Assert.IsTrue;
+		var store = new FakeSessionStore();
+		var agent = new FakeAgentSvc(store);
+		var vm = VmMain.Mk(store, agent);
+		vm.Cwd = "";
+		vm.PickFolder = _ => Task.FromResult<str?>(null);
+
+		await vm.NewSessionAsync(CancellationToken.None);
+
+		T(store.Metas.Count == 0, "取消選擇器不該創建會話");
+		T(vm.StatusText.Contains("取消"), $"狀態列應提示已取消，實際：{vm.StatusText}");
+		return NIL;
+	}
+
+	public partial async Task<nil> MainVm_NewSession_PickerUnsupported_ShowsStatus(obj? O) {
+		var T = Assert.IsTrue;
+		var store = new FakeSessionStore();
+		var agent = new FakeAgentSvc(store);
+		var vm = VmMain.Mk(store, agent);
+		vm.Cwd = "";
+		vm.PickFolder = null;
+
+		await vm.NewSessionAsync(CancellationToken.None);
+
+		T(store.Metas.Count == 0, "沒有選擇器時不該創建會話");
+		T(vm.StatusText.Contains("不支援"), $"狀態列應提示不支援，實際：{vm.StatusText}");
+		return NIL;
+	}
+
+	public partial async Task<nil> MainVm_NewWorkspace_RegistersAndCreates(obj? O) {
+		var T = Assert.IsTrue;
+		var store = new FakeSessionStore();
+		var agent = new FakeAgentSvc(store);
+		var vm = VmMain.Mk(store, agent);
+		var workspaces = new FakeWorkspaceSvc();
+		vm.Workspaces = workspaces;
+		var picked = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pryts-new-workspace");
+		var full = System.IO.Path.GetFullPath(picked);
+		vm.PickFolder = _ => Task.FromResult<str?>(picked);
+
+		await vm.NewWorkspaceAsync(CancellationToken.None);
+
+		T(workspaces.Items.Any(x => x.Path == full), $"應註冊選中的目錄，實際清單：{string.Join(",", workspaces.Items.Select(x => x.Path))}");
+		T(agent.LastCwd == full, $"第一個會話應建在選中目錄，實際 {agent.LastCwd}");
+		T(store.Metas.Count == 1, $"應創建 1 個會話，實際 {store.Metas.Count}");
+		T(vm.SelectedSession?.Id == store.Metas.FirstOrDefault()?.Id, "應選中新建的會話");
+		T(vm.StatusText.Contains("已新建會話"), $"狀態列應說明已新建，實際：{vm.StatusText}");
+		return NIL;
+	}
+
+	public partial async Task<nil> MainVm_OnSessionMetaChanged_UpdatesMeta(obj? O) {
+		var T = Assert.IsTrue;
+		var store = new FakeSessionStore();
+		store.Metas.Add(new SessMeta { Id = "s1", Cwd = "/tmp/a", Title = "舊" });
+		var vm = VmMain.Mk(store, new FakeAgentSvc(store));
+		await vm.Load(CancellationToken.None);
+		var activated = 0;
+		vm.SessionActivated = _ => activated++;
+
+		// 模擬 /cwd：存儲裡被換成新的 meta，Vm 舊資料必須靠通知重讀。
+		store.Metas[0] = new SessMeta { Id = "s1", Cwd = "/tmp/b", Title = "新" };
+		await vm.OnSessionMetaChangedAsync("s1", CancellationToken.None);
+
+		T(vm.SelectedSession?.Id == "s1", "選中會話不應改變");
+		T(vm.SelectedSession?.Cwd == "/tmp/b", $"選中 meta 應更新為新 Cwd，實際 {vm.SelectedSession?.Cwd}");
+		T(vm.Sessions.Count == 1 && vm.Sessions[0].Cwd == "/tmp/b", "清單應換成新的 meta");
+		T(vm.Cwd == "/tmp/b", $"VmMain.Cwd 應同步，實際 {vm.Cwd}");
+		T(activated == 0, "中繼資料更新不該重新開啟對話區");
+		return NIL;
+	}
+
+	public partial async Task<nil> SessionList_DeleteWorkspace_UnregistersKeepsSessions(obj? O) {
+		var T = Assert.IsTrue;
+		var workspaces = new FakeWorkspaceSvc();
+		var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pryts-delete-workspace");
+		var full = System.IO.Path.GetFullPath(path);
+		await workspaces.RegisterAsync(full, null, CancellationToken.None);
+		var vm = VmSessionList.Mk();
+		vm.Workspaces = workspaces;
+		var changed = 0;
+		vm.WorkspacesChanged = () => changed++;
+		var store = new FakeSessionStore();
+		store.Metas.Add(new SessMeta { Id = "s1", Cwd = full, Title = "留在未分組" });
+		vm.Store = store;
+		vm.Sessions.Add(store.Metas[0]);
+
+		vm.RequestDeleteWorkspace(full);
+		T(vm.IsConfirmingDeleteWorkspace, "應先開二次確認");
+		T(vm.DeleteWorkspaceConfirmText.Contains("只移除工作區註冊"), "確認文字應說明只移除註冊");
+		T(workspaces.Items.Count == 1, "確認前不該移除");
+		T(vm.Sessions.Count == 1, "確認前不該動會話");
+
+		await vm.ConfirmDeleteWorkspaceAsync(CancellationToken.None);
+
+		T(workspaces.Items.Count == 0, "確認後應移除註冊");
+		T(changed >= 1, "工作區變更要通知側欄重建");
+		T(vm.Sessions.Count == 1, "刪工作區不該刪會話");
+		T(store.Metas.Count == 1, "刪工作區不該動存儲");
+		T(!vm.IsConfirmingDeleteWorkspace, "確認面板應收起");
+		T(vm.StatusText.Contains("已刪除工作區"), $"狀態列應提示已刪除，實際：{vm.StatusText}");
+		return NIL;
+	}
+
+	public partial Task<nil> MainVm_FeedStat_AccumulatesAndFormats(obj? O) {
+		var T = Assert.IsTrue;
+		var vm = VmMain.Mk(null, null);
+		vm.FeedStat(new SessEv { Type = ESessEvType.TurnStart, Ts = 1000 });
+		vm.FeedStat(new SessEv { Type = ESessEvType.AssistantMsg, Ts = 2000 });
+		vm.FeedStat(new SessEv {
+			Type = ESessEvType.Usage,
+			Ts = 3000,
+			InTokens = 1000,
+			OutTokens = 500,
+			CacheHitTokens = 250,
+		});
+		vm.RefreshStats();
+
+		T(vm.TurnStepsText.Contains("1 輪 1 步"), $"應累加輪數與步數，實際：{vm.TurnStepsText}");
+		T(vm.UsageText.Contains("1.5K"), $"應格式化總 token，實際：{vm.UsageText}");
+		T(vm.UsageText.Contains("25%"), $"應算快取命中率，實際：{vm.UsageText}");
+		return Task.FromResult<nil>(NIL);
+	}
+
+	public partial Task<nil> MainVm_SelectedModel_UsesProviderRef(obj? O) {
+		var T = Assert.IsTrue;
+		var vm = VmMain.Mk(null, null);
+		var entry = new ModelEntry { Id = "m1", Name = "Model 1", Provider = "p1" };
+		vm.Models.Add(entry);
+
+		vm.SelectedModelEntry = entry;
+		T(vm.SelectedModel == "p1/m1", $"選中條目應寫完整引用，實際：{vm.SelectedModel}");
+
+		vm.SelectedModel = "p1/m1";
+		T(vm.SelectedModelEntry?.Provider == "p1", "完整引用應找回供應商條目");
+
+		vm.SelectedModel = "m1";
+		T(vm.SelectedModel == "p1/m1", $"裸 id 應收斂到完整引用，實際：{vm.SelectedModel}");
+		return Task.FromResult<nil>(NIL);
+	}
+
+	public partial Task<nil> MainVm_LoadCfg_UsesProviderCatalog(obj? O) {
+		var T = Assert.IsTrue;
+		var cfg = new FakeCfgReader();
+		cfg.Values["Providers"] = """
+			{
+			  "p1": { "baseUrl": "https://p1.test", "models": [ { "id": "m1", "name": "M One" } ] },
+			  "p2": { "baseUrl": "https://p2.test", "models": [ { "id": "m2", "name": "M Two" }, { "id": "m3", "name": "M Three" } ] }
+			}
+			""";
+		cfg.Values["DefaultProvider"] = "p1";
+		cfg.Values["Model"] = "p2/m3";
+		cfg.Values["Cwd"] = "/tmp/cfg";
+		var vm = VmMain.Mk(null, null);
+		vm.Cfg = cfg;
+		vm.RefreshCfg();
+
+		T(vm.Models.Count == 3, $"應攤平 3 個模型，實際 {vm.Models.Count}");
+		T(vm.Models.Any(x => x.Provider == "p2" && x.Id == "m3"), "模型條目應保留供應商");
+		T(vm.SelectedModel == "p2/m3", $"應按完整引用選中，實際：{vm.SelectedModel}");
+		T(vm.SelectedModelEntry?.Id == "m3", $"選中條目應是 m3，實際：{vm.SelectedModelEntry?.Id}");
+		return Task.FromResult<nil>(NIL);
+	}
 }
 
 [Doc("內存版會話存儲；只實作 ViewModel 會用到的 List／Create。")]
@@ -356,6 +569,49 @@ public sealed class FakeAgentSvc : IAgentSvc {
 		}, Ct);
 	}
 
+	[Doc("收到的 SetCwd 呼叫記錄：(會話 id, 新目錄)。")]
+	public List<(str SessId, str Cwd)> SetCwds { get; } = [];
+
+	public Task<SessMeta> CreateSessV2(SessMeta Seed, CT Ct) {
+		return Store.Create(Seed, Ct);
+	}
+
+	public Task<str> Send(PromptReq Req, EMsgSlot Slot, IAgentEvSink? Sink, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援排隊投遞。");
+	}
+
+	public async Task SetCwd(str SessId, str NewCwd, CT Ct) {
+		// 記錄並更新中繼資料，讓 /cwd 的測試可斷言副作用。
+		SetCwds.Add((SessId, NewCwd));
+		var Meta = await Store.Get(SessId, Ct);
+		if (Meta is not null) {
+			Meta.Cwd = NewCwd;
+			await Store.UpdateMeta(Meta, Ct);
+		}
+	}
+
+	public Task<LastUserMsgLoc?> FindLastUserMsg(str SessId, CT Ct) {
+		return Task.FromResult<LastUserMsgLoc?>(null);
+	}
+
+	public bool IsTurnRunning(str SessId) {
+		return false;
+	}
+
+	public Task? LastTitleWork => null;
+
+	public Task Rewind(str SessId, str BeforeEvId, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援 Rewind。");
+	}
+
+	public Task RewindTurn(str SessId, str TurnStartId, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援 RewindTurn。");
+	}
+
+	public Task DeleteTurn(str SessId, str TurnStartEvId, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援 DeleteTurn。");
+	}
+
 	public Task<str> Prompt(PromptReq Req, IAgentEvSink? Sink, CT Ct) {
 		return Task.FromResult("end_turn");
 	}
@@ -379,4 +635,123 @@ public sealed class FakeAgentSvc : IAgentSvc {
 	}
 
 
+}
+
+[Doc("假的配置讀者；用鍵名索引提供設定值，供 LoadCfg 測試注入。")]
+public sealed class FakeCfgReader : Tsinswreng.CsCfg.ICfgReader {
+	[Doc("配置鍵名稱 → 原始值。")]
+	public Dictionary<str, obj?> Values {get;} = new(StringComparer.Ordinal);
+
+	public str Name {get;set;} = "fake";
+
+	public bool TryGet(IReadOnlyList<str> Path, out obj? Got, out Tsinswreng.CsCfg.ICfgReader? Src) {
+		if (Path.Count > 0 && Values.TryGetValue(Path[^1], out Got)) {
+			Src = this;
+			return true;
+		}
+		Got = null;
+		Src = null;
+		return false;
+	}
+
+	public void Reload() {
+	}
+
+	public Task<nil> Reload(CT Ct) {
+		return Task.FromResult<nil>(NIL);
+	}
+}
+
+[Doc("假工作區服務：記憶體註冊表，變更時同步觸發 Changed，供側欄與 VmMain 測試注入。")]
+public sealed class FakeWorkspaceSvc : IWorkspaceSvc {
+	[Doc("已註冊的工作區。")]
+	public List<Workspace> Items {get;} = [];
+
+	[Doc("收到的註冊呼叫路徑。")]
+	public List<str> RegisteredCalls {get;} = [];
+
+	[Doc("收到的移除呼叫路徑。")]
+	public List<str> UnregisteredCalls {get;} = [];
+
+	public event Action? Changed;
+
+	static str Normalize(str Raw) {
+		return System.IO.Path.GetFullPath(Raw.Trim());
+	}
+
+	public IList<Workspace> GetAll() {
+		return Items.Select(x => new Workspace { Path = x.Path, RegisteredAt = x.RegisteredAt }).ToList();
+	}
+
+	public Workspace? Find(str? Raw) {
+		if (str.IsNullOrWhiteSpace(Raw)) {
+			return null;
+		}
+		var full = Normalize(Raw);
+		return Items.FirstOrDefault(x => str.Equals(x.Path, full, StringComparison.OrdinalIgnoreCase));
+	}
+
+	public bool IsRegistered(str? Raw) {
+		return Find(Raw) is not null;
+	}
+
+	public bool TryNormalize(str? Raw, str? BaseDir, out str Full, out str? Err) {
+		try {
+			Full = System.IO.Path.GetFullPath(Raw?.Trim() ?? "");
+			Err = null;
+			return Full.Length > 0;
+		} catch (Exception ex) {
+			Full = "";
+			Err = ex.Message;
+			return false;
+		}
+	}
+
+	public bool TryValidateDir(str? Raw, str? BaseDir, out str Full, out str? Err) {
+		return TryNormalize(Raw, BaseDir, out Full, out Err);
+	}
+
+	public Task<Workspace> RegisterAsync(str? Raw, str? BaseDir, CT Ct) {
+		if (str.IsNullOrWhiteSpace(Raw)) {
+			throw new ArgumentException("工作區路徑無效。", nameof(Raw));
+		}
+		var full = Normalize(Raw);
+		RegisteredCalls.Add(full);
+		var existing = Find(full);
+		if (existing is not null) {
+			return Task.FromResult(existing);
+		}
+		var ws = new Workspace { Path = full, RegisteredAt = 1 };
+		Items.Add(ws);
+		Changed?.Invoke();
+		return Task.FromResult(ws);
+	}
+
+	public Task<bool> UnregisterAsync(str? Raw, CT Ct) {
+		if (str.IsNullOrWhiteSpace(Raw)) {
+			return Task.FromResult(false);
+		}
+		var full = Normalize(Raw);
+		UnregisteredCalls.Add(full);
+		var hit = Items.FirstOrDefault(x => str.Equals(x.Path, full, StringComparison.OrdinalIgnoreCase));
+		if (hit is null) {
+			return Task.FromResult(false);
+		}
+		Items.Remove(hit);
+		Changed?.Invoke();
+		return Task.FromResult(true);
+	}
+
+	public Task<nil> ReloadAsync(CT Ct) {
+		Changed?.Invoke();
+		return Task.FromResult<nil>(NIL);
+	}
+
+	[Doc("收到的 SeedIfFreshAsync 呼叫（每次的 cwd 清單）；假件不自動註冊。")]
+	public List<IList<str>> SeedCalls {get;} = [];
+
+	public Task<nil> SeedIfFreshAsync(IEnumerable<str> Cwds, CT Ct) {
+		SeedCalls.Add(Cwds?.ToList() ?? []);
+		return Task.FromResult<nil>(NIL);
+	}
 }

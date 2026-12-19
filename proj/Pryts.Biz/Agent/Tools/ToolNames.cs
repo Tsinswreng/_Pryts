@@ -51,6 +51,9 @@ public static class ToolNames {
 	[Doc("派一個子智能體做獨立任務。")]
 	public const str Subagent = "subagent";
 
+	[Doc("查詢本會話允許為子智能體顯式選擇的模型路由。")]
+	public const str ListSubagentModels = "list_subagent_models";
+
 	[Doc("列出本會話的子智能體。")]
 	public const str ListAgents = "list_agents";
 

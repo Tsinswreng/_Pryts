@@ -140,7 +140,7 @@ public class KeysAppCfg : KeysDeclBase<KeysAppCfg>, IStaticKeysDecl {
 	[Doc("上下文壓縮的觸發閾值, 以估算 token 計。")]
 	public static KeyNode<i32> CompactThreshold = Mk(null, [nameof(CompactThreshold)], 60000);
 
-	[Doc("工作目錄; 空串表示用進程的當前目錄。")]
+	[Doc("工作目錄; 空串表示新建會話時由使用者用資料夾選擇器挑選（不再回退應用儲存區或進程目錄）。")]
 	public static KeyNode<str> Cwd = Mk(null, [nameof(Cwd)], "");
 
 	[Doc("""
@@ -153,6 +153,27 @@ public class KeysAppCfg : KeysDeclBase<KeysAppCfg>, IStaticKeysDecl {
 
 	[Doc("同一會話最多同時存在幾個子智能體; 0 表示不限。")]
 	public static KeyNode<i32> SubagentMaxPerSess = Mk(null, [nameof(SubagentMaxPerSess)], 4);
+
+	[Doc($$"""
+	是否允許 Agent 為子智能體顯式選擇模型（照 dsh 的子智能體模型選擇開關）。
+
+	*關閉（默認）*: 子智能體用配置默認或繼承父模型；帶 `model` 參數的委派會被拒絕。
+	已保存的 {{nameof(SubagentAllowedModels)}} 清單照常保留，重新開啟後不必重選。
+
+	*開啟*: {{nameof(SubagentAllowedModels)}} 必須非空，子智能體只能選清單內的模型。
+	設定只在為新會話記錄策略時快照；子會話繼承父會話已記錄的授權（dsh 語義）。
+	""")]
+	public static KeyNode<bool> SubagentModelSelectionEnabled = Mk(null, [nameof(SubagentModelSelectionEnabled)], false);
+
+	[Doc($$"""
+	子智能體可選的模型路由清單，內容是 JSON 陣列。
+
+	每項 `{ "provider": "供應商名", "model": "模型id" }`（與 dsh 的 AllowedModelRoute 同形狀）；
+	供應商與模型 id 都精確比對。Pryts 的模型目錄沒有 reasoning effort，故清單不含該欄位。
+	空字串或 `[]` 表示沒有可選模型；{{nameof(SubagentModelSelectionEnabled)}} 開啟時必須非空。
+	關閉開關時不清空本鍵——已選清單要留到重新開啟。
+	""")]
+	public static KeyNode<str> SubagentAllowedModels = Mk(null, [nameof(SubagentAllowedModels)], "[]");
 
 	[Doc("壓縮摘要的提示詞; 空串表示用引擎內建的。")]
 	public static KeyNode<str> CompactPrompt = Mk(null, [nameof(CompactPrompt)], "");

@@ -16,7 +16,7 @@ public static partial class ModelResolve {
 	按三層回退解析模型名。
 	#Prm[{{nameof(Override)}}][本輪覆蓋; null／空白表示不覆蓋。]
 	#Prm[{{nameof(Meta)}}][會話中繼資料; 會話級設定從這裏取。]
-	#Prm[{{nameof(Cfg)}}][引擎配置; 全域默認模型從這裏取。]
+	#Prm[{{nameof(Cfg)}}][引擎配置; 全域默認模型從這裏取（按會話目錄解析）。]
 	#Rtn[要用的模型名。]
 	#Throw[AgentStateErr][三層都沒有時; 鍵 Agent/NoModel。]
 	""")]

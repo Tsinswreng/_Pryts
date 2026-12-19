@@ -40,10 +40,6 @@ public partial class LazyAgentSvc{
 		return Real.IsTurnRunning(SessId);
 	}
 
-	public partial Task? LastTitleWork(){
-		return Real.LastTitleWork;
-	}
-
 	public partial void Cancel(str SessId){
 		Real.Cancel(SessId);
 	}

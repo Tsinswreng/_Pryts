@@ -41,6 +41,13 @@ public static partial class DiTools {
 		) {
 			Cfg = Sp.GetService<IAgentCfgSrc>(),
 		});
+		z.AddSingleton<ITool>(Sp => new ListSubagentModelsTool(
+			Sp.GetService<ISessionStore>()
+		) {
+			// Cfg 同時是 IAgentCfgSrc 與（在本地客戶端實現裡）ISubagentModelPolicySrc；
+			// 工具自行以 `Policy ?? Cfg as ISubagentModelPolicySrc` 取得策略來源。
+			Cfg = Sp.GetService<IAgentCfgSrc>(),
+		});
 		z.AddSingleton<ITool>(Sp => new ListAgentsTool(Sp.GetService<ISessionStore>()));
 		z.AddSingleton<ITool>(Sp => new InterruptAgentTool(
 			new LazyAgentSvc(Sp)

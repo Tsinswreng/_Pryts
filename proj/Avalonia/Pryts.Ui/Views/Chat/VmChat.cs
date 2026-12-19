@@ -1,11 +1,14 @@
 namespace Pryts.Ui.Views.Chat;
 
 using System.Collections.ObjectModel;
+using Pryts.Client.Infra.Cfg;
+using Pryts.Client.Infra.Workspace;
 using Pryts.Core.Agent;
 using Pryts.Core.Infra;
 using Pryts.Core.Llm;
 using Pryts.Core.Session;
 using Pryts.Ui.Infra;
+using Tsinswreng.CsCfg;
 using Tsinswreng.CsCore;
 
 [Doc("""
@@ -36,17 +39,46 @@ public partial class VmChat : AppVmBase, IMk<VmChat> {
 	[Doc("依賴注入用的構造器；只依賴會話服務。")]
 	public partial VmChat(IAgentSvc Agent);
 
+	[Doc($$"""
+	配置契約注入用的構造器（審查架-1／擴-2）：會話服務、配置讀者、配置訪問器、
+	工作目錄解析器與工作區服務都由宿主容器提供，Vm 不再直接碰具體 `AppCfg.Inst`。
+	#Prm[{{nameof(Agent)}}][會話服務。]
+	#Prm[{{nameof(CfgResolver)}}][按會話工作目錄解析配置。]
+	#Prm[{{nameof(Cfg)}}][全局配置讀者。]
+	#Prm[{{nameof(CfgAccessor)}}][配置訪問器（寫入並保存）。]
+	#Prm[{{nameof(Ws)}}][工作區服務。]
+	""")]
+	public partial VmChat(
+		IAgentSvc Agent,
+		ISessCfgResolver CfgResolver,
+		ICfgReader Cfg,
+		ICfgAccessor CfgAccessor,
+		IWorkspaceSvc Ws
+	);
+
 	[Doc("不注入依賴的建立方式；容器沒有註冊時由 `Di.DiOrMk` 退回它。")]
 	public static partial VmChat Mk();
 
-	[Doc("""
+	[Doc($$"""
 	測試與預覽用的建立方式：直接給服務或 null，不碰全域容器。
 	*為何存儲與壓縮器可選*: 只有斜線命令會用到它們；一般發送只需要會話服務。
+	配置／工作區參數可選，未給時不讀配置（單元測試不必準備配置檔）。
+	#Prm[{{nameof(Agent)}}][會話服務；可為 null。]
+	#Prm[{{nameof(Store)}}][會話存儲；可為 null。]
+	#Prm[{{nameof(Compactor)}}][壓縮器；可為 null。]
+	#Prm[{{nameof(CfgResolver)}}][會話配置解析器；可為 null。]
+	#Prm[{{nameof(Cfg)}}][全局配置讀者；可為 null。]
+	#Prm[{{nameof(CfgAccessor)}}][配置訪問器；可為 null。]
+	#Prm[{{nameof(Ws)}}][工作區服務；可為 null。]
 	""")]
 	public static partial VmChat Mk(
 		IAgentSvc? Agent,
 		ISessionStore? Store = null,
-		ICompactor? Compactor = null
+		ICompactor? Compactor = null,
+		ISessCfgResolver? CfgResolver = null,
+		ICfgReader? Cfg = null,
+		ICfgAccessor? CfgAccessor = null,
+		IWorkspaceSvc? Ws = null
 	);
 
 	[Doc("會話服務；容器未註冊時為 null，此時發送與跟隨都變成空操作並在狀態列說明。")]
@@ -63,6 +95,18 @@ public partial class VmChat : AppVmBase, IMk<VmChat> {
 
 	[Doc("斜線命令執行器；命令的實際動作在它身上。")]
 	public SlashRunner Slash { get; set; } = new();
+
+	[Doc("會話範圍配置解析器；null 時不解析工作目錄層（單元測試可缺省）。")]
+	public ISessCfgResolver? CfgResolver { get; set; }
+
+	[Doc("全局配置讀者（契約介面，不再直接綁定具體 AppCfg 單例）。")]
+	public ICfgReader? Cfg { get; set; }
+
+	[Doc("配置訪問器；`/perm` 寫入與保存經它。")]
+	public ICfgAccessor? CfgAccessor { get; set; }
+
+	[Doc("工作區服務；`/cwd` 成功後登記工作區經它。")]
+	public IWorkspaceSvc? Ws { get; set; }
 
 	[Doc("""
 	讀取權限模式的可替換入口；null 表示直接讀 `AppCfg`。
@@ -135,15 +179,24 @@ public partial class VmChat : AppVmBase, IMk<VmChat> {
 	[Doc("可選的模型清單；來自模型目錄（多供應商攤平）。")]
 	public ObservableCollection<ModelEntry> Models { get; } = [];
 
-	[Doc("當前選中的模型；切換時寫回會話中繼資料。")]
+	[Doc("""
+	當前選中的模型；切換時寫回會話中繼資料（完整模型引用，不是裸 id）。
+	*單一真相*: 全域 `KeysAppCfg.Model` 由設定頁寫入；會話級 `SessMeta.Model` 由本類
+	（含 `/model`）寫入；本屬性只是界面選中項，不寫全域配置，避免兩個寫入者互相覆蓋。
+	載入模型清單時的程式化選中不寫回中繼資料。
+	""")]
 	public ModelEntry? SelectedModel {
 		get;
 		set {
-			if (SetProperty(ref field, value) && IsInited && value is not null) {
-				Fire(UpdateModelAsync(value.Id, default));
+			if (SetProperty(ref field, value) && IsInited && !LoadingModels && value is not null) {
+				var modelRef = Pryts.Client.Infra.Cfg.ModelEntryRef.Of(value);
+				Fire(UpdateModelAsync(modelRef, default));
 			}
 		}
 	}
+
+	[Doc("是否正在由載入流程設置 SelectedModel；用於抑制程式化選中觸發的中繼資料寫回。")]
+	bool LoadingModels { get; set; }
 
 	[Doc("是否有可選模型；為 false 時顯示「未配置模型」。")]
 	public bool HasModels => Models.Count > 0;
@@ -151,7 +204,7 @@ public partial class VmChat : AppVmBase, IMk<VmChat> {
 	[Doc("依配置與當前會話載入模型清單與選中項。")]
 	public partial Task<nil> LoadModelsAsync(CT Ct);
 
-	private partial Task<nil> UpdateModelAsync(str ModelId, CT Ct);
+	private partial Task<nil> UpdateModelAsync(str ModelRef, CT Ct);
 
 	[Doc("輸入中的 / 或 @ 提示；沒有提示時為空。")]
 	public partial str InputHint { get; }
@@ -224,6 +277,13 @@ public partial class VmChat : AppVmBase, IMk<VmChat> {
 	""")]
 	public Action<str>? SessionSwitched { get; set; }
 
+	[Doc($$"""
+	當前會話的中繼資料被斜線命令改寫後的通知（審查功-5）。
+	參數是會話 id。`/cwd` 與 `/model` 成功時以 {{nameof(SlashRtn.MetaChanged)}} 判定後觸發；
+	主窗體（ViewMain）據此刷新左側分組、選中的 {{nameof(SessMeta)}} 與默認工作目錄。
+	""")]
+	public Action<str>? SessionMetaChanged { get; set; }
+
 	[Doc("當前會話的跟隨取消源；切換會話時取消它，舊的跟隨串流才會結束。")]
 	CancellationTokenSource? FollowCts;
 
@@ -236,8 +296,20 @@ public partial class VmChat : AppVmBase, IMk<VmChat> {
 	[Doc("保護消息流與待辦清單的改動；測試裡多條來源就地執行時也要串行化。")]
 	readonly object UiLock = new();
 
-	[Doc("切換到指定會話；由主視圖在選擇會話時呼叫。")]
+	[Doc("切換到指定會話（同步入口）；由主視圖在選擇會話時呼叫。畫面狀態立即重置，模型清單在背景載入。")]
 	public partial void OpenSession(str SessId);
+
+	[Doc($$"""
+	切換到指定會話（可等待版，審查測-2）：狀態立即重置並起跟隨，等待模型清單等準備工作完成才返回。
+	需要確定「會話已準備好」的呼叫方（測試、整合流程）用這個；同步入口 {{nameof(OpenSession)}} 行為不變。
+	#Prm[{{nameof(SessId)}}][目標會話 id。]
+	#Prm[{{nameof(Ct)}}][取消。]
+	#Rtn[準備完成。]
+	""")]
+	public partial Task<nil> OpenSessionAsync(str SessId, CT Ct);
+
+	[Doc("開啟會話的共用前置：重置畫面狀態、啟動跟隨，回傳需等待的準備工作（模型清單載入）。")]
+	private partial Task<nil>? BeginOpenSession(str SessId);
 
 	[Doc("切換待辦區的展開狀態。")]
 	public partial void ToggleTodo();

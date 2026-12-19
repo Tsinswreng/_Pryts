@@ -1,6 +1,7 @@
 namespace Pryts.Ui.Views.SessionList;
 
 using System.Collections.ObjectModel;
+using Pryts.Client.Infra.Workspace;
 using Pryts.Core.Agent;
 using Pryts.Core.Infra;
 using Pryts.Core.Session;
@@ -111,6 +112,67 @@ public partial class VmSessionList : AppVmBase, IMk<VmSessionList> {
 
 	[Doc("會話存儲；刪除時使用。由主窗體注入，單獨預覽時為 null。")]
 	public ISessionStore? Store {get;set;}
+
+	[Doc("工作區服務；主窗體注入。為 null 時工作區分組退回以 Cwd 為鍵，且不能刪除工作區。")]
+	public IWorkspaceSvc? Workspaces {
+		get;
+		set {
+			if (ReferenceEquals(field, value)) {
+				return;
+			}
+			if (field is not null) {
+				field.Changed -= OnWorkspacesChanged;
+			}
+			if (SetProperty(ref field, value)) {
+				if (value is not null) {
+					value.Changed += OnWorkspacesChanged;
+				}
+				WorkspacesChanged?.Invoke();
+			}
+		}
+	}
+
+	[Doc("工作區註冊表變更時的通知；View 用它排重建，避免直接耦合控件。")]
+	public Action? WorkspacesChanged {get;set;}
+
+	[Doc("工作區服務 Changed 事件的轉發；服務可能在非 UI 執行緒觸發，View 自行切回 UI 執行緒。")]
+	private partial void OnWorkspacesChanged();
+
+	[Doc("等待確認刪除註冊的工作區路徑；空串表示沒有確認面板。")]
+	public str PendingDeleteWorkspaceCwd {
+		get;
+		set {
+			if (SetProperty(ref field, value)) {
+				OnPropertyChanged(nameof(IsConfirmingDeleteWorkspace));
+				OnPropertyChanged(nameof(DeleteWorkspaceConfirmText));
+			}
+		}
+	} = "";
+
+	[Doc("是否正在顯示刪除工作區確認面板。")]
+	public bool IsConfirmingDeleteWorkspace => !str.IsNullOrWhiteSpace(PendingDeleteWorkspaceCwd);
+
+	[Doc("刪除工作區確認文字；明確說明只移除註冊、不刪目錄／會話／日誌，會話移到未分組。")]
+	public str DeleteWorkspaceConfirmText {
+		get {
+			var cwd = PendingDeleteWorkspaceCwd;
+			return str.IsNullOrWhiteSpace(cwd)
+				? ""
+				: Todo.I18n($"刪除工作區「{cwd}」的註冊？只移除工作區註冊，不刪目錄、會話與日誌；該工作區的會話會移到「未分組」。");
+		}
+	}
+
+	[Doc("請求刪除一個工作區註冊；只打開二次確認，真正移除要再確認。")]
+	public partial void RequestDeleteWorkspace(str Cwd);
+
+	[Doc("取消刪除工作區；收起確認面板。")]
+	public partial void CancelDeleteWorkspace();
+
+	[Doc("確認刪除工作區的同步入口；供按鈕綁定。")]
+	public partial void ConfirmDeleteWorkspace();
+
+	[Doc("確認刪除工作區的異步實現；成功後由工作區服務 Changed 通知側欄重生。")]
+	public partial Task<nil> ConfirmDeleteWorkspaceAsync(CT Ct);
 
 	[Doc("等待二次確認的會話；null 表示沒有確認面板。")]
 	public SessMeta? PendingDelete {

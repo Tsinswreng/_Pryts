@@ -151,9 +151,10 @@ public partial class BashTool : ITool {
 	[Doc("執行一次命令。")]
 	public partial Task<ToolOut> Run(ToolCall Call, IToolCtx Ctx, CT Ct);
 
-	[Doc("檢查命令是否命中危險規則；回傳 false 表示必須拒絕。")]
+	[Doc("檢查命令是否命中危險規則；回傳 false 表示必須拒絕。配置按本會話目錄解析。")]
 	private partial bool TryCmdGate(
 		str Command
+		,AgentCfg? CfgCur
 		,bool AllowDangerous
 		,out str? BlockError
 		,out str? BypassNotice

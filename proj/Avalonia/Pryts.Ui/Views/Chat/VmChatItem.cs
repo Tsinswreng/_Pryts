@@ -2,6 +2,7 @@ namespace Pryts.Ui.Views.Chat;
 
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Pryts.Client.Infra.Tools;
 using Tsinswreng.CsCore;
 
 [Doc("對話流中一項的種類；視圖據此選版式，測試據此斷言。")]
@@ -26,6 +27,35 @@ public enum EToolState {
 	Ok,
 	[Doc("執行失敗；結果正文是給人看的錯誤說明。")]
 	Failed,
+}
+
+[Doc("助手操作選單的一項動作種類；View 依此決定點擊語義。")]
+public enum EChatActionKind {
+	[Doc("複製思考內容。")]
+	CopyThinking,
+	[Doc("複製回覆正文。")]
+	CopyReply,
+	[Doc("刪除所屬輪次。")]
+	Delete,
+	[Doc("重新生成最後一回覆。")]
+	Regenerate,
+	[Doc("只作資訊顯示的用量／時間列（不可點）。")]
+	Meta,
+}
+
+[Doc("助手操作選單的一項呈現資料；由助手項的狀態現算，View 只負責渲染。")]
+public partial class VmChatAction {
+	[Doc("動作種類；決定 View 點擊時要做的命令。")]
+	public EChatActionKind Kind { get; set; }
+
+	[Doc("選單顯示文字（已本地化）。")]
+	public str Title { get; set; } = "";
+
+	[Doc("是否可點；用量／時間資訊列為 false。")]
+	public bool IsEnabled { get; set; } = true;
+
+	[Doc("複製動作的內容來源；點擊時才呼叫，故拿到的是當下最新文字而不是建單時的快照。")]
+	public Func<str>? CopySource { get; set; }
 }
 
 [Doc($$"""
@@ -66,6 +96,12 @@ public abstract partial class VmChatItem : ObservableObject {
 	[Doc("是否顯示訊息底部的操作列。預設跟隨 ShowDisplay；助手只在有正文時顯示，避免純思考的過程行白佔一列。")]
 	public virtual bool ShowActions => ShowDisplay;
 
+	[Doc("本項可複製的當前文字；用戶為訊息文字，助手為當前正文。底部操作列點擊時才讀取，避免捕獲建立控件時的快照。")]
+	public virtual str CopyContent => "";
+
+	[Doc("本項可用的動作清單；預設為空，助手覆寫成隨串流狀態變化的清單。")]
+	public virtual IList<VmChatAction> Actions => [];
+
 	[Doc("行首圖標：助手／用戶／工具各自不同。")]
 	public virtual str Glyph => "•";
 
@@ -75,6 +111,7 @@ public abstract partial class VmChatItem : ObservableObject {
 		set {
 			if (SetProperty(ref field, value)) {
 				OnPropertyChanged(nameof(MetaText));
+				OnPropertyChanged(nameof(Actions));
 			}
 		}
 	} = "";
@@ -91,6 +128,7 @@ public abstract partial class VmChatItem : ObservableObject {
 			if (SetProperty(ref field, value)) {
 				OnPropertyChanged(nameof(TimeText));
 				OnPropertyChanged(nameof(MetaText));
+				OnPropertyChanged(nameof(Actions));
 			}
 		}
 	} = "";
@@ -109,6 +147,7 @@ public partial class VmChatUserItem : VmChatItem {
 				OnPropertyChanged(nameof(DisplayText));
 				// WrappedText 是衍生值；歷史回放時先建空氣泡再填字，少了這一行文字永遠不會出現。
 				OnPropertyChanged(nameof(WrappedText));
+				OnPropertyChanged(nameof(CopyContent));
 			}
 		}
 	} = "";
@@ -164,6 +203,9 @@ public partial class VmChatUserItem : VmChatItem {
 
 	[Doc("用戶訊息的行首圖標。")]
 	public override str Glyph => "▸";
+
+	[Doc("用戶訊息的複製來源就是原文。")]
+	public override str CopyContent => Text;
 }
 
 [Doc("助手訊息氣泡；串流期間由增量不斷追加。")]
@@ -180,6 +222,8 @@ public partial class VmChatAssistantItem : VmChatItem {
 				OnPropertyChanged(nameof(WrappedText));
 				OnPropertyChanged(nameof(HasBody));
 				OnPropertyChanged(nameof(ShowActions));
+				OnPropertyChanged(nameof(CopyContent));
+				OnPropertyChanged(nameof(Actions));
 			}
 		}
 	} = "";
@@ -188,13 +232,23 @@ public partial class VmChatAssistantItem : VmChatItem {
 	public str Thinking {
 		get;
 		set {
+			var previous = field;
 			if (SetProperty(ref field, value)) {
+				UpdateThinkingPreview(previous, value);
 				OnPropertyChanged(nameof(HasThinking));
+				OnPropertyChanged(nameof(ShowThinkingBody));
 				OnPropertyChanged(nameof(ShowActions));
+				OnPropertyChanged(nameof(Actions));
 				OnPropertyChanged(nameof(ThinkingHeader));
 			}
 		}
 	} = "";
+
+	[Doc("思考首行預覽的快取（已去 Markdown 粗體記號）；由 Thinking setter 維護，避免每個增量重掃全文。")]
+	str _ThinkingPreview = "";
+
+	[Doc("思考首行是否已閉合（已看到換行或被覆寫成含換行的值）；閉合後首行不再變。")]
+	bool _ThinkingFirstLineClosed;
 
 	[Doc("是否仍在串流；串流中在氣泡尾部顯示一個游標記號。")]
 	public bool IsStreaming {
@@ -203,6 +257,10 @@ public partial class VmChatAssistantItem : VmChatItem {
 			if (SetProperty(ref field, value)) {
 				OnPropertyChanged(nameof(StreamingMark));
 				OnPropertyChanged(nameof(DisplayText));
+				OnPropertyChanged(nameof(WrappedText));
+				OnPropertyChanged(nameof(HasBody));
+				OnPropertyChanged(nameof(ShowActions));
+				OnPropertyChanged(nameof(Actions));
 				OnPropertyChanged(nameof(ThinkingHeader));
 			}
 		}
@@ -219,6 +277,21 @@ public partial class VmChatAssistantItem : VmChatItem {
 
 	[Doc("助手有思考內容時，操作收進思考列最左側的按鈕；底部操作列只在沒有思考內容時顯示。")]
 	public override bool ShowActions => ShowDisplay && HasBody && !HasThinking;
+
+	[Doc("助手的複製來源是當下正文；底部操作列點擊時才讀取最新值。")]
+	public override str CopyContent => Text;
+
+	[Doc("助手操作選單的動作明細；由目前思考／正文／用量／時間狀態現算，View 只渲染。")]
+	public override IList<VmChatAction> Actions => BuildAssistantActions();
+
+	[Doc("依目前狀態組出助手動作清單；每次讀取都反映最新的思考、正文與用量時間。")]
+	public partial IList<VmChatAction> BuildAssistantActions();
+
+	[Doc("依新舊 Thinking 維護首行預覽快取；追加且首行未閉合時只處理新增片段。")]
+	private partial void UpdateThinkingPreview(str Previous, str Value);
+
+	[Doc("取文字第一行並清掉 Markdown 粗體記號（`**`）。")]
+	private static partial str CleanThinkingFirstLine(str Text);
 
 	[Doc("思考列的折疊箭頭；展開時朝下，收起時朝右。")]
 	public partial str ThinkingChevron { get; }
@@ -244,7 +317,7 @@ public partial class VmChatAssistantItem : VmChatItem {
 		}
 	}
 
-	[Doc("思考列的標題：收起時是「思考過程（展開）」，串流中是「思考中…」。")]
+	[Doc("思考列的標題：收起時顯示首行預覽（取快取），展開時只顯示「思考」。")]
 	public partial str ThinkingHeader { get; }
 
 	[Doc("是否顯示思考正文；只有展開且有內容時才顯示。")]
@@ -279,6 +352,7 @@ public partial class VmChatToolItem : VmChatItem {
 		get;
 		set {
 			if (SetProperty(ref field, value)) {
+				RefreshDisplay();
 				OnPropertyChanged(nameof(Title));
 				OnPropertyChanged(nameof(Summary));
 				OnPropertyChanged(nameof(Glyph));
@@ -291,7 +365,9 @@ public partial class VmChatToolItem : VmChatItem {
 		get;
 		set {
 			if (SetProperty(ref field, value)) {
+				RefreshDisplay();
 				OnPropertyChanged(nameof(Summary));
+				OnPropertyChanged(nameof(ArgsDisplay));
 			}
 		}
 	} = "{}";
@@ -301,6 +377,15 @@ public partial class VmChatToolItem : VmChatItem {
 
 	[Doc("工具行摘要；bash 用 description 或 command，skill 用技能名，其餘從參數取路徑／模式等。")]
 	public partial str Summary { get; }
+
+	[Doc("快取的工具行標題；由 RefreshDisplay 在 Name／ArgsJson 變更時更新。")]
+	str _Title = "";
+
+	[Doc("快取的工具行摘要；只於 Name／ArgsJson 變更時解析一次 ArgsJson，讀取屬性不再重複解析。")]
+	str _Summary = "";
+
+	[Doc("依 Name 與 ArgsJson 重算並快取標題與摘要；由兩個輸入屬性的 setter 呼叫。")]
+	private partial void RefreshDisplay();
 
 	[Doc("參數的顯示用文字；過長時截斷，避免一次把幾百 KB 塞進控件樹。")]
 	public partial str ArgsDisplay { get; }
@@ -370,7 +455,9 @@ public partial class VmChatToolItem : VmChatItem {
 	public partial bool ShowResult { get; }
 
 	[Doc("工具行的行首圖標：讀檔類用 ▤，其餘命令用 ›。")]
-	public override str Glyph => ToolCallId.Length >= 0 && (Name.Contains("read") || Name.Contains("file") || Name.Contains("glob") || Name.Contains("grep"))
+	public override str Glyph => Name.Contains(ToolDisplay.Read, StringComparison.Ordinal)
+		|| Name.Contains(ToolDisplay.Glob, StringComparison.Ordinal)
+		|| Name.Contains(ToolDisplay.Grep, StringComparison.Ordinal)
 		? "▤" : "›";
 
 	[Doc("工具開始執行的時刻（Unix 毫秒）；來自調用事件。")]

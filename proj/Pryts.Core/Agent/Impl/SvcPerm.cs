@@ -28,4 +28,10 @@ public class SvcPerm : ISvcPerm {
 			return Cfg.Cur.PermMode == EPermMode.Full;
 		}
 	}
+
+	public EPermMode CurFor(str? Cwd) {
+		// 逐次按會話目錄解析：工作目錄層的白名單不含 PermMode，故安全鍵永遠來自全局；
+		// 但接口保留按會話解析的形狀，日後若要做「會話級權限」只改這一處。
+		return str.IsNullOrWhiteSpace(Cwd) ? Cur : Cfg.CurFor(null, Cwd).PermMode;
+	}
 }

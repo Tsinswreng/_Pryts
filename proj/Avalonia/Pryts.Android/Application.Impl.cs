@@ -6,6 +6,7 @@ using Avalonia.Android;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using Pryts.Biz.LocalClient.Infra.Cfg;
 using Pryts.Core.Infra;
 using Pryts.Core.Infra.Cfg;
 using Pryts.Core.Infra.Log;

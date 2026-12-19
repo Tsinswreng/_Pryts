@@ -62,11 +62,18 @@ public partial class LazyAgentSvc : IAgentSvc{
 	[Doc("轉呼叫真正的引擎（定位最後一條用戶訊息, 審查耦-3）。")]
 	public partial Task<LastUserMsgLoc?> FindLastUserMsg(str SessId, CT Ct);
 
+	[Doc("轉呼叫真正的引擎（標題把手, 審查三性-3）。")]
+	// 標題把手是屬性；實現見下面的 LastTitleWork 屬性（接口形狀不可寫成方法）。
+
 	[Doc("轉呼叫真正的引擎（在跑輪查詢, 審查效-5）。")]
 	public partial bool IsTurnRunning(str SessId);
 
-	[Doc("轉呼叫真正的引擎（標題把手, 審查三性-3）。")]
-	public partial Task? LastTitleWork();
+	[Doc("轉呼叫真正的引擎（標題把手, 審查三性-3）。屬性形狀與接口一致, 不可寫成同名方法。")]
+	public Task? LastTitleWork {
+		get {
+			return Real.LastTitleWork;
+		}
+	}
 
 	[Doc("轉呼叫真正的引擎。")]
 	public partial void Cancel(str SessId);

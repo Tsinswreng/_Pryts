@@ -77,6 +77,57 @@ public class FakeAgentSvc : IAgentSvc {
 			await Task.Yield();
 		}
 	}
+
+	[Doc("可選的會話存儲；SetCwd 成功時把新目錄寫回中繼資料，讓測試看得到引擎副作用。")]
+	public FakeSessionStore? Store { get; set; }
+
+	[Doc("收到的 SetCwd 呼叫記錄：(會話 id, 正規化後的新目錄)。")]
+	public List<(str SessId, str Cwd)> SetCwds { get; } = [];
+
+	public Task<SessMeta> CreateSessV2(SessMeta Seed, CT Ct) {
+		// 種子版：保留呼叫方給的 Id/ParentId，其餘照 CreateSess 的規則。
+		Created.Add((Seed.Cwd, Seed.Model));
+		Seed.Cwd ??= "";
+		return Task.FromResult(Seed);
+	}
+
+	public Task<str> Send(PromptReq Req, EMsgSlot Slot, IAgentEvSink? Sink, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援排隊投遞。");
+	}
+
+	public async Task SetCwd(str SessId, str NewCwd, CT Ct) {
+		// 記錄呼叫；有 Store 時同步更新中繼資料（成功後才寫）。
+		SetCwds.Add((SessId, NewCwd));
+		if (Store is not null) {
+			var Meta = await Store.Get(SessId, Ct);
+			if (Meta is not null) {
+				Meta.Cwd = NewCwd;
+				await Store.UpdateMeta(Meta, Ct);
+			}
+		}
+	}
+
+	public Task<LastUserMsgLoc?> FindLastUserMsg(str SessId, CT Ct) {
+		return Task.FromResult<LastUserMsgLoc?>(null);
+	}
+
+	public bool IsTurnRunning(str SessId) {
+		return false;
+	}
+
+	public Task? LastTitleWork => null;
+
+	public Task Rewind(str SessId, str BeforeEvId, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援 Rewind。");
+	}
+
+	public Task RewindTurn(str SessId, str TurnStartId, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援 RewindTurn。");
+	}
+
+	public Task DeleteTurn(str SessId, str TurnStartEvId, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援 DeleteTurn。");
+	}
 }
 
 

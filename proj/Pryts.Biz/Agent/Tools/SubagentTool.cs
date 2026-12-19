@@ -58,6 +58,13 @@ public partial class SubagentTool : ITool {
 	[Doc("引擎配置；子智能體數量上限從這裡取。容器未註冊時為 null，視為 4。")]
 	public IAgentCfgSrc? Cfg {get;set;}
 
+	[Doc($$"""
+	子智能體模型選擇策略來源（{{nameof(ISubagentModelPolicySrc)}}）。
+	null 時退化為看 {{nameof(Cfg)}} 是否實作該介面（本地客戶端的配置來源實作就是）；
+	兩者都沒有時視為開關關閉：拒絕顯式模型選擇，默認派子仍可繼承父模型。
+	""")]
+	public ISubagentModelPolicySrc? ModelPolicy {get;set;}
+
 	[Doc("""
 	本會話已預留但尚未完成的名額（父會話 id → 子會話 id 集合）。
 
@@ -78,7 +85,7 @@ public partial class SubagentTool : ITool {
 	public ToolDef Def {get;} = new() {
 		Name = ToolNames.Subagent,
 		Description = """
-			Spawn a child agent for an independent task and wait for it to finish. The child gets its own session and context; it does not inherit this conversation's history. `prompt` is the complete task (the child sees only this text). `model` optionally overrides the model; `cwd` optionally sets the child's working directory (defaults to this session's cwd). The child is recorded with `ParentId` pointing at this session. Returns the child session id, its stop reason, and its final assistant text (capped at 64000 characters). Nesting is limited to 3 levels; deeper calls return an error. A child failure or cancellation returns IsError with the reason. Rejected with IsError in read-only permission mode.
+			Spawn a child agent for an independent task and wait for it to finish. The child gets its own session and context; it does not inherit this conversation's history. `prompt` is the complete task (the child sees only this text). `model` optionally overrides the model as a model reference (`provider/model` or model id); explicit selection is only allowed when subagent model selection is enabled for this session and the resolved provider/model is in the session's allowed list, otherwise the call is rejected; omit it to inherit the parent/default model. `cwd` optionally sets the child's working directory (defaults to this session's cwd). The child is recorded with `ParentId` pointing at this session. Returns the child session id, its stop reason, and its final assistant text (capped at 64000 characters). Nesting is limited to 3 levels; deeper calls return an error. A child failure or cancellation returns IsError with the reason. Rejected with IsError in read-only permission mode.
 			""",
 		ParamsSchemaJson = """
 			{
@@ -90,7 +97,7 @@ public partial class SubagentTool : ITool {
 			    },
 			    "model": {
 			      "type": "string",
-			      "description": "Optional model override. Defaults to this session's model."
+			      "description": "Optional explicit model override as a model reference (`provider/model` or model id). Requires the session's subagent model-selection setting to be enabled and the resolved provider/model route to be in that session's allowed list; when disabled or not listed the call is rejected. Omit to inherit the parent/default model."
 			    },
 			    "cwd": {
 			      "type": "string",

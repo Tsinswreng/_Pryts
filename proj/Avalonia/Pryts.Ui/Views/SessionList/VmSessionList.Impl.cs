@@ -194,4 +194,55 @@ public partial class VmSessionList {
 		}
 		return NIL;
 	}
+
+	private partial void OnWorkspacesChanged() {
+		// 服務可能在非 UI 執行緒觸發 Changed；這裡只轉發，View 自行切回 UI 執行緒。
+		WorkspacesChanged?.Invoke();
+	}
+
+	public partial void RequestDeleteWorkspace(str Cwd) {
+		if (str.IsNullOrWhiteSpace(Cwd)) {
+			return;
+		}
+		if (Workspaces is null) {
+			StatusText = Todo.I18n("未就緒：工作區服務尚未註冊");
+			return;
+		}
+		if (!Workspaces.IsRegistered(Cwd)) {
+			StatusText = Todo.I18n($"工作區尚未註冊：{Cwd}");
+			return;
+		}
+		PendingDeleteWorkspaceCwd = Cwd;
+	}
+
+	public partial void CancelDeleteWorkspace() {
+		PendingDeleteWorkspaceCwd = "";
+	}
+
+	public partial void ConfirmDeleteWorkspace() {
+		Fire(ConfirmDeleteWorkspaceAsync(default));
+	}
+
+	public partial async Task<nil> ConfirmDeleteWorkspaceAsync(CT Ct) {
+		var cwd = PendingDeleteWorkspaceCwd;
+		if (str.IsNullOrWhiteSpace(cwd)) {
+			return NIL;
+		}
+		if (Workspaces is null) {
+			PendingDeleteWorkspaceCwd = "";
+			StatusText = Todo.I18n("未就緒：工作區服務尚未註冊");
+			return NIL;
+		}
+		// 先收起面板避免重複點擊；服務成功移除後其 Changed 會通知側欄重建。
+		PendingDeleteWorkspaceCwd = "";
+		try {
+			var removed = await Workspaces.UnregisterAsync(cwd, Ct);
+			StatusText = removed
+				? Todo.I18n($"已刪除工作區：{cwd}（會話已移至未分組）")
+				: Todo.I18n($"工作區未註冊：{cwd}");
+		} catch (Exception Ex) {
+			StatusText = Todo.I18n($"刪除工作區失敗：{Ex.Message}");
+		}
+		return NIL;
+	}
 }

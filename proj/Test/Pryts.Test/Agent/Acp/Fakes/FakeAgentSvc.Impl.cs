@@ -54,4 +54,57 @@ public partial class FakeAgentSvc {
 		await Task.CompletedTask;
 		yield break;
 	}
+
+	public partial async Task<SessMeta> CreateSessV2(SessMeta Seed, CT Ct) {
+		// 種子版：保留呼叫方給的 Id/ParentId；有 Store 就落地。
+		if (str.IsNullOrWhiteSpace(Seed.Id)) {
+			_Seq++;
+			Seed.Id = $"sess-{_Seq}";
+		}
+		if (Store is not null) {
+			Seed = await Store.Create(Seed, Ct).ConfigureAwait(false);
+		}
+		return Seed;
+	}
+
+	public partial Task<str> Send(PromptReq Req, EMsgSlot Slot, IAgentEvSink? Sink, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援排隊投遞。");
+	}
+
+	public partial async Task SetCwd(str SessId, str NewCwd, CT Ct) {
+		SetCwds.Add((SessId, NewCwd));
+		if (Store is not null) {
+			var Meta = await Store.Get(SessId, Ct).ConfigureAwait(false);
+			if (Meta is not null) {
+				Meta.Cwd = NewCwd;
+				await Store.UpdateMeta(Meta, Ct).ConfigureAwait(false);
+			}
+		}
+	}
+
+	public partial Task<LastUserMsgLoc?> FindLastUserMsg(str SessId, CT Ct) {
+		return Task.FromResult<LastUserMsgLoc?>(null);
+	}
+
+	public partial bool IsTurnRunning(str SessId) {
+		return false;
+	}
+
+	public partial Task? LastTitleWork {
+		get {
+			return null;
+		}
+	}
+
+	public partial Task Rewind(str SessId, str BeforeEvId, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援 Rewind。");
+	}
+
+	public partial Task RewindTurn(str SessId, str TurnStartId, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援 RewindTurn。");
+	}
+
+	public partial Task DeleteTurn(str SessId, str TurnStartEvId, CT Ct) {
+		throw new NotSupportedException("FakeAgentSvc 不支援 DeleteTurn。");
+	}
 }

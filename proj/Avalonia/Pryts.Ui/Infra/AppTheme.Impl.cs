@@ -26,13 +26,13 @@ public static partial class AppTheme {
 
 		// 3.5: 系統強調色資源。勾選框、焦點與部分選取高亮吃這組色，
 		//      改過之後與 AppTheme.Accent／AccentBg 一致，不再出現 Fluent 預設藍。
-		App.Resources["SystemAccentColor"] = Color.Parse("#2563EB");
-		App.Resources["SystemAccentColorDark1"] = Color.Parse("#1D4ED8");
-		App.Resources["SystemAccentColorDark2"] = Color.Parse("#1E40AF");
-		App.Resources["SystemAccentColorDark3"] = Color.Parse("#172E7A");
-		App.Resources["SystemAccentColorLight1"] = Color.Parse("#3B82F6");
-		App.Resources["SystemAccentColorLight2"] = Color.Parse("#60A5FA");
-		App.Resources["SystemAccentColorLight3"] = Color.Parse("#93C5FD");
+		App.Resources["SystemAccentColor"] = AccentBgColor;
+		App.Resources["SystemAccentColorDark1"] = AccentHoverBgColor;
+		App.Resources["SystemAccentColorDark2"] = AccentPressedBgColor;
+		App.Resources["SystemAccentColorDark3"] = SystemAccentDark3Color;
+		App.Resources["SystemAccentColorLight1"] = SystemAccentLight1Color;
+		App.Resources["SystemAccentColorLight2"] = SystemAccentLight2Color;
+		App.Resources["SystemAccentColorLight3"] = SystemAccentLight3Color;
 
 		// 3.6: 輸入框提示文字。Fluent 預設再乘 0.5 透明度，會把已設好的高對比前景色壓暗。
 		//      這裡把提示文字的不透明度拉回 1，實際顏色由 TextBox/ComboBox 樣式的 PlaceholderForeground 決定。
@@ -43,12 +43,8 @@ public static partial class AppTheme {
 		App.Styles.Add(BuildButtonStyle());
 		App.Styles.Add(BuildButtonHoverStyle());
 		App.Styles.Add(BuildButtonPressedStyle());
-		App.Styles.Add(BuildPrimaryButtonStyle());
-		App.Styles.Add(BuildPrimaryButtonHoverStyle());
-		App.Styles.Add(BuildPrimaryButtonPressedStyle());
-		App.Styles.Add(BuildDangerButtonStyle());
-		App.Styles.Add(BuildDangerButtonHoverStyle());
-		App.Styles.Add(BuildDangerButtonPressedStyle());
+		AddFilledButtonStyles(Cls.Primary, AccentBg, AccentHoverBg, AccentPressedBg);
+		AddFilledButtonStyles(Cls.Danger, DangerBg, DangerHoverBg, DangerPressedBg);
 		App.Styles.Add(BuildButtonDisabledStyle());
 		App.Styles.Add(BuildCheckBoxStyle());
 		App.Styles.Add(BuildInputStyle());
@@ -97,66 +93,36 @@ public static partial class AppTheme {
 		};
 	}
 
-	private static partial Style BuildPrimaryButtonStyle() {
-		return new Style(Selector => Selector.OfType<Button>().Class(Cls.Primary)) {
+	private static partial void AddFilledButtonStyles(str ClassName, IBrush Bg, IBrush HoverBg, IBrush PressedBg) {
+		var app = Application.Current;
+		if (app is null) {
+			return;
+		}
+		// 1: 一般態：填色、白字、無邊框。
+		app.Styles.Add(new Style(Selector => Selector.OfType<Button>().Class(ClassName)) {
 			Setters = {
-				new Setter(Button.BackgroundProperty, AccentBg),
+				new Setter(Button.BackgroundProperty, Bg),
 				new Setter(Button.ForegroundProperty, OnAccent),
-				new Setter(Button.BorderBrushProperty, AccentBg),
+				new Setter(Button.BorderBrushProperty, Bg),
 				new Setter(Button.BorderThicknessProperty, new Thickness(0)),
 			},
-		};
-	}
-
-	private static partial Style BuildPrimaryButtonHoverStyle() {
-		return new Style(Selector => Selector.OfType<Button>().Class(Cls.Primary).Class(":pointerover")) {
+		});
+		// 2: hover：同色系亮階；文字仍用 OnAccent 保持對比。
+		app.Styles.Add(new Style(Selector => Selector.OfType<Button>().Class(ClassName).Class(":pointerover")) {
 			Setters = {
-				new Setter(Button.BackgroundProperty, AccentHoverBg),
+				new Setter(Button.BackgroundProperty, HoverBg),
 				new Setter(Button.ForegroundProperty, OnAccent),
-				new Setter(Button.BorderBrushProperty, AccentHoverBg),
+				new Setter(Button.BorderBrushProperty, HoverBg),
 			},
-		};
-	}
-
-	private static partial Style BuildPrimaryButtonPressedStyle() {
-		return new Style(Selector => Selector.OfType<Button>().Class(Cls.Primary).Class(":pressed")) {
+		});
+		// 3: pressed：同色系暗階。
+		app.Styles.Add(new Style(Selector => Selector.OfType<Button>().Class(ClassName).Class(":pressed")) {
 			Setters = {
-				new Setter(Button.BackgroundProperty, AccentPressedBg),
+				new Setter(Button.BackgroundProperty, PressedBg),
 				new Setter(Button.ForegroundProperty, OnAccent),
-				new Setter(Button.BorderBrushProperty, AccentPressedBg),
+				new Setter(Button.BorderBrushProperty, PressedBg),
 			},
-		};
-	}
-
-	private static partial Style BuildDangerButtonStyle() {
-		return new Style(Selector => Selector.OfType<Button>().Class(Cls.Danger)) {
-			Setters = {
-				new Setter(Button.BackgroundProperty, DangerBg),
-				new Setter(Button.ForegroundProperty, OnAccent),
-				new Setter(Button.BorderBrushProperty, DangerBg),
-				new Setter(Button.BorderThicknessProperty, new Thickness(0)),
-			},
-		};
-	}
-
-	private static partial Style BuildDangerButtonHoverStyle() {
-		return new Style(Selector => Selector.OfType<Button>().Class(Cls.Danger).Class(":pointerover")) {
-			Setters = {
-				new Setter(Button.BackgroundProperty, DangerHoverBg),
-				new Setter(Button.ForegroundProperty, OnAccent),
-				new Setter(Button.BorderBrushProperty, DangerHoverBg),
-			},
-		};
-	}
-
-	private static partial Style BuildDangerButtonPressedStyle() {
-		return new Style(Selector => Selector.OfType<Button>().Class(Cls.Danger).Class(":pressed")) {
-			Setters = {
-				new Setter(Button.BackgroundProperty, DangerPressedBg),
-				new Setter(Button.ForegroundProperty, OnAccent),
-				new Setter(Button.BorderBrushProperty, DangerPressedBg),
-			},
-		};
+		});
 	}
 
 	private static partial Style BuildButtonDisabledStyle() {
@@ -200,12 +166,11 @@ public static partial class AppTheme {
 	}
 
 	private static partial Style BuildInputFocusStyle() {
-		return new Style(Selector => Selector.OfType<TextBox>().Class(":focus")) {
-			Setters = {
-				new Setter(TextBox.BorderBrushProperty, Accent),
-				new Setter(TextBox.BorderThicknessProperty, new Thickness(1)),
-			},
-		};
+		return MkFocusStyle(
+			selector => selector!.OfType<TextBox>().Class(":focus"),
+			TextBox.BorderBrushProperty,
+			TextBox.BorderThicknessProperty
+		);
 	}
 
 	private static partial Style BuildComboStyle() {
@@ -223,10 +188,18 @@ public static partial class AppTheme {
 	}
 
 	private static partial Style BuildComboFocusStyle() {
-		return new Style(Selector => Selector.OfType<ComboBox>().Class(":focus")) {
+		return MkFocusStyle(
+			selector => selector!.OfType<ComboBox>().Class(":focus"),
+			ComboBox.BorderBrushProperty,
+			ComboBox.BorderThicknessProperty
+		);
+	}
+
+	private static partial Style MkFocusStyle(Func<Selector?, Selector> SelectorFn, AvaloniaProperty BorderBrushProperty, AvaloniaProperty BorderThicknessProperty) {
+		return new Style(SelectorFn) {
 			Setters = {
-				new Setter(ComboBox.BorderBrushProperty, Accent),
-				new Setter(ComboBox.BorderThicknessProperty, new Thickness(1)),
+				new Setter(BorderBrushProperty, Accent),
+				new Setter(BorderThicknessProperty, new Thickness(1)),
 			},
 		};
 	}

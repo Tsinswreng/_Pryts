@@ -16,6 +16,10 @@ public partial class TestVmChat {
 		this.AddTestCase(nameof(Chat_ToolCard_TogglesArgsAndResult), Chat_ToolCard_TogglesArgsAndResult!);
 		this.AddTestCase(nameof(Chat_ToolRow_TitleAndSummary), Chat_ToolRow_TitleAndSummary!);
 		this.AddTestCase(nameof(Chat_Assistant_ThinkingPreviewAndActions), Chat_Assistant_ThinkingPreviewAndActions!);
+		this.AddTestCase(nameof(Chat_Assistant_ActionsTrackStreaming), Chat_Assistant_ActionsTrackStreaming!);
+		this.AddTestCase(nameof(Chat_Assistant_StreamingChangeNotifiesDerived), Chat_Assistant_StreamingChangeNotifiesDerived!);
+		this.AddTestCase(nameof(Chat_Assistant_ThinkingPreviewIncremental), Chat_Assistant_ThinkingPreviewIncremental!);
+		this.AddTestCase(nameof(Chat_ImageSniff_RecognizesMagicBytes), Chat_ImageSniff_RecognizesMagicBytes!);
 	}
 
 	public partial async Task<nil> Chat_ToolRow_TitleAndSummary(obj? O) {
@@ -49,6 +53,101 @@ public partial class TestVmChat {
 		};
 		T(Read.Title == Todo.I18n("讀取檔案"), $"read 的標題應為讀取檔案，實際 '{Read.Title}'");
 		T(Read.Summary == "src/a.cs", $"read 摘要應為路徑，實際 '{Read.Summary}'");
+
+		// 4: 變更 Name／ArgsJson 後快取標題與摘要要跟著更新，不能留下舊值。
+		Read.Name = "bash";
+		Read.ArgsJson = """{"description":"Run tests","command":"dotnet test"}""";
+		T(Read.Title == Todo.I18n("運行命令"), $"改名後標題應更新，實際 '{Read.Title}'");
+		T(Read.Summary == "Run tests", $"改 ArgsJson 後摘要應更新，實際 '{Read.Summary}'");
+		return NIL;
+	}
+
+	public partial async Task<nil> Chat_Assistant_ActionsTrackStreaming(obj? O) {
+		var T = Assert.IsTrue;
+		var Item = new VmChatAssistantItem { ThinkingExpanded = true };
+		var Changed = new List<str>();
+		Item.PropertyChanged += (_, E) => {
+			if (E.PropertyName is not null) {
+				Changed.Add(E.PropertyName);
+			}
+		};
+
+		// 1: 空氣泡：尚無思考／正文，所以沒有複製動作；刪除與重新生成一直在。
+		T(!Item.Actions.Any(x => x.Kind == EChatActionKind.CopyThinking), "空氣泡不該有複製思考");
+		T(!Item.Actions.Any(x => x.Kind == EChatActionKind.CopyReply), "空氣泡不該有複製回覆");
+		T(Item.Actions.Any(x => x.Kind == EChatActionKind.Delete), "應一直有刪除動作");
+		T(Item.Actions.Any(x => x.Kind == EChatActionKind.Regenerate), "應一直有重新生成動作");
+
+		// 2: 思考稍後才到：動作明細要跟著出現，且 Thinking 變更要通知 ShowThinkingBody 等衍生屬性。
+		Item.Thinking = "**思考**\n第二行";
+		T(Changed.Contains(nameof(VmChatAssistantItem.ShowThinkingBody)), "Thinking 變更應通知 ShowThinkingBody");
+		T(Changed.Contains(nameof(VmChatAssistantItem.Actions)), "Thinking 變更應通知 Actions");
+		T(Item.ShowThinkingBody, "展開狀態下思考正文應可見");
+		T(Item.ThinkingHeader.Contains("思考", StringComparison.Ordinal), $"預覽應為思考，實際 '{Item.ThinkingHeader}'");
+		T(!Item.ThinkingHeader.Contains("**", StringComparison.Ordinal), "預覽應移除 Markdown 粗體記號");
+		var CopyThinking = Item.Actions.FirstOrDefault(x => x.Kind == EChatActionKind.CopyThinking);
+		T(CopyThinking?.CopySource?.Invoke() == Item.Thinking, "複製思考來源應為當下 Thinking");
+
+		// 3: 正文稍後才到；複製來源必須讀當下最新正文，不是建動作時的舊值。
+		Item.Text = "正文";
+		var CopyReply = Item.Actions.FirstOrDefault(x => x.Kind == EChatActionKind.CopyReply);
+		T(CopyReply?.CopySource?.Invoke() == "正文", "複製回覆來源應為當下正文");
+		Item.Text += "更新";
+		T(CopyReply?.CopySource?.Invoke() == "正文更新", $"複製來源應讀最新正文，實際 '{CopyReply?.CopySource?.Invoke()}'");
+		T(Item.CopyContent == "正文更新", $"CopyContent 應為最新正文，實際 '{Item.CopyContent}'");
+		T(Changed.Contains(nameof(VmChatAssistantItem.CopyContent)), "正文變更應通知 CopyContent");
+
+		// 4: 用量與時間最晚到：動作明細也要出現 Meta 列。
+		Item.UsageText = "用量 12 tok";
+		Item.TimeText = "12:00";
+		var Meta = Item.Actions.FirstOrDefault(x => x.Kind == EChatActionKind.Meta);
+		T(Meta is not null, "用量時間到達後應有 Meta 動作");
+		T(Meta is not null && Meta.Title == Item.MetaText, "Meta 標題應等於 MetaText");
+		T(Meta is not null && !Meta.IsEnabled, "Meta 動作不可點");
+		return NIL;
+	}
+
+	public partial async Task<nil> Chat_Assistant_StreamingChangeNotifiesDerived(obj? O) {
+		var T = Assert.IsTrue;
+		var Item = new VmChatAssistantItem { IsStreaming = true };
+		var Changed = new List<str>();
+		Item.PropertyChanged += (_, E) => {
+			if (E.PropertyName is not null) {
+				Changed.Add(E.PropertyName);
+			}
+		};
+		Item.MarkStreamEnded();
+		T(Changed.Contains(nameof(VmChatAssistantItem.WrappedText)), "IsStreaming 變更應通知 WrappedText");
+		T(Changed.Contains(nameof(VmChatAssistantItem.HasBody)), "IsStreaming 變更應通知 HasBody");
+		T(Changed.Contains(nameof(VmChatAssistantItem.ShowActions)), "IsStreaming 變更應通知 ShowActions");
+		T(Changed.Contains(nameof(VmChatAssistantItem.Actions)), "IsStreaming 變更應通知 Actions");
+		return NIL;
+	}
+
+	public partial async Task<nil> Chat_Assistant_ThinkingPreviewIncremental(obj? O) {
+		var T = Assert.IsTrue;
+		var Item = new VmChatAssistantItem { Text = "正文" };
+		// 1: 逐段追加思考：首行未閉合時累加預覽，跨增量拆開的粗體記號也要被清掉。
+		Item.AppendThinking("*");
+		Item.AppendThinking("*標");
+		Item.AppendThinking("題**");
+		T(Item.ThinkingHeader.Contains("標題", StringComparison.Ordinal), $"預覽應含標題，實際 '{Item.ThinkingHeader}'");
+		T(!Item.ThinkingHeader.Contains("**", StringComparison.Ordinal), "跨增量的粗體記號應被清掉");
+		// 2: 換行閉合首行後，後續增量不得改變首行預覽。
+		Item.AppendThinking("\n第二行");
+		var Preview = Item.ThinkingHeader;
+		Item.AppendThinking("再追加");
+		T(Item.ThinkingHeader == Preview, "首行閉合後追加內容不應重算首行預覽");
+		return NIL;
+	}
+
+	public partial async Task<nil> Chat_ImageSniff_RecognizesMagicBytes(obj? O) {
+		var T = Assert.IsTrue;
+		T(ViewChat.SniffImageMediaType([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) == "image/png", "PNG 魔數應判為 image/png");
+		T(ViewChat.SniffImageMediaType([0xFF, 0xD8, 0xFF, 0xE0]) == "image/jpeg", "JPEG 魔數應判為 image/jpeg");
+		T(ViewChat.SniffImageMediaType([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]) == "image/gif", "GIF89a 應判為 image/gif");
+		T(ViewChat.SniffImageMediaType([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]) == "image/webp", "RIFF…WEBP 應判為 image/webp");
+		T(ViewChat.SniffImageMediaType([0x00, 0x01, 0x02, 0x03]) is null, "未知魔數應回 null，不假裝是圖片");
 		return NIL;
 	}
 

@@ -42,4 +42,34 @@ public partial class TestUi {
 	[Doc("模型下拉顯示 Name，但選中值與送出的模型 id 必須是 Id。")]
 	public partial Task<nil> MainVm_ModelNameAndId_UsesId(obj? O);
 
+	[Doc("新建會話只通知一次 SessionActivated，不能先開第一個再開新建的那個。")]
+	public partial Task<nil> MainVm_NewSession_ActivatesOnce(obj? O);
+
+	[Doc("沒有默認工作目錄時先彈 PickFolder，並把選中的目錄作為會話 Cwd。")]
+	public partial Task<nil> MainVm_NewSession_PickerUsedWhenNoCwd(obj? O);
+
+	[Doc("資料夾選擇器取消時寫狀態列、不創建會話。")]
+	public partial Task<nil> MainVm_NewSession_PickerCancel_ShowsStatus(obj? O);
+
+	[Doc("資料夾選擇器不可用時寫狀態列、不創建會話。")]
+	public partial Task<nil> MainVm_NewSession_PickerUnsupported_ShowsStatus(obj? O);
+
+	[Doc("新建工作區要註冊工作區，再把第一個會話建在選中目錄。")]
+	public partial Task<nil> MainVm_NewWorkspace_RegistersAndCreates(obj? O);
+
+	[Doc("/cwd 通知後要重讀會話中繼資料並保持選中，不重新開啟對話區。")]
+	public partial Task<nil> MainVm_OnSessionMetaChanged_UpdatesMeta(obj? O);
+
+	[Doc("刪除工作區只移除註冊，二次確認後通知變更且不動會話清單。")]
+	public partial Task<nil> SessionList_DeleteWorkspace_UnregistersKeepsSessions(obj? O);
+
+	[Doc("FeedStat 要即時累加事件並刷新狀態列文字。")]
+	public partial Task<nil> MainVm_FeedStat_AccumulatesAndFormats(obj? O);
+
+	[Doc("模型條目以供應商/模型id 完整引用寫回與比對；裸 id 也能收斂回完整引用。")]
+	public partial Task<nil> MainVm_SelectedModel_UsesProviderRef(obj? O);
+
+	[Doc("LoadCfg 要用 Providers 目錄與有效 reader，並按完整引用選中模型。")]
+	public partial Task<nil> MainVm_LoadCfg_UsesProviderCatalog(obj? O);
+
 }
