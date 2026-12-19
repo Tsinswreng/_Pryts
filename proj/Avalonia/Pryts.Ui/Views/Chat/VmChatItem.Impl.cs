@@ -117,15 +117,23 @@ public partial class VmChatAssistantItem {
 
 	public partial str ThinkingHeader {
 		get {
-			// DSH 的思考列: 圖標 + Think + 2px 分隔點 + 第一行預覽。
-			// 箭頭另由 ThinkingChevron 控制並固定在列尾；預覽取快取，不在每次求值時重掃全文。
+			// DSH 的思考列: 圖標 + Think + 2px 分隔點 + 預覽。
+			// 串流中折疊時看最後一個非空行的尾端（讓使用者看到正在產生的最新內容）；
+			// 串流完成後改回首行預覽。兩者都取增量維護的快取，不在求值時重掃全文。
 			var title = Todo.I18n("✦ 思考");
-			var line = _ThinkingPreview;
-			if (!ThinkingExpanded && line.Length > 0) {
-				return $"{title}  ·  {line}";
-			}
-			if (!ThinkingExpanded && IsStreaming) {
-				return $"{title}  ·  {Todo.I18n("進行中…")}";
+			if (!ThinkingExpanded) {
+				if (IsStreaming) {
+					if (_ThinkingTailPreview.Length > 0) {
+						var tail = _ThinkingTailPreviewTruncated
+							? "…" + _ThinkingTailPreview
+							: _ThinkingTailPreview;
+						return $"{title}  ·  {tail}";
+					}
+					return $"{title}  ·  {Todo.I18n("進行中…")}";
+				}
+				if (_ThinkingPreview.Length > 0) {
+					return $"{title}  ·  {_ThinkingPreview}";
+				}
 			}
 			return title;
 		}
@@ -138,41 +146,177 @@ public partial class VmChatAssistantItem {
 	}
 
 	private partial void UpdateThinkingPreview(str Previous, str Value) {
-		// 1: 清空或覆寫（非純追加）：一次算好首行快取與是否閉合。
+		// 1: 清空：首行與尾部快取一起歸零。
 		if (str.IsNullOrWhiteSpace(Value)) {
 			_ThinkingPreview = "";
 			_ThinkingFirstLineClosed = false;
+			ResetThinkingTailState();
 			return;
 		}
 		var old = Previous ?? "";
 		var isAppend = old.Length > 0 && Value.StartsWith(old, StringComparison.Ordinal);
 		if (!isAppend) {
+			// 覆寫（初始片段、完整思考覆蓋）：首行與尾部各重算一次。
 			_ThinkingPreview = CleanThinkingFirstLine(Value);
 			_ThinkingFirstLineClosed = Value.IndexOf('\n') >= 0;
+			RebuildThinkingTail(Value);
 			return;
 		}
 
-		// 2: 首行已閉合（已出現換行）：後續追加不影響首行，維持快取。
-		if (_ThinkingFirstLineClosed) {
-			return;
-		}
-
-		// 3: 仍在首行：只處理新增片段；遇到換行時才一次算完整首行。
 		var delta = Value[old.Length..];
-		if (delta.IndexOf('\n') >= 0) {
-			_ThinkingPreview = CleanThinkingFirstLine(Value);
-			_ThinkingFirstLineClosed = true;
+		// 2: 首行已閉合（已出現換行）：後續追加不影響首行，維持快取；尾部仍要更新。
+		if (!_ThinkingFirstLineClosed) {
+			// 3: 仍在首行：只處理新增片段；遇到換行時才一次算完整首行。
+			if (delta.IndexOf('\n') >= 0) {
+				_ThinkingPreview = CleanThinkingFirstLine(Value);
+				_ThinkingFirstLineClosed = true;
+			}
+			else {
+				var cleaned = delta.Replace("**", "", StringComparison.Ordinal);
+				// 粗體記號可能跨增量切成兩個 '*'；接合時把它們一併去掉。
+				if (_ThinkingPreview.EndsWith("*", StringComparison.Ordinal)
+					&& cleaned.StartsWith("*", StringComparison.Ordinal)) {
+					_ThinkingPreview = _ThinkingPreview[..^1] + cleaned[1..];
+				}
+				else {
+					_ThinkingPreview += cleaned;
+				}
+			}
+		}
+		// 4: 尾部預覽只攤銷新增片段。
+		UpdateThinkingTail(delta);
+	}
+
+	private partial void UpdateThinkingTail(str Delta) {
+		if (str.IsNullOrEmpty(Delta)) {
 			return;
 		}
-		var cleaned = delta.Replace("**", "", StringComparison.Ordinal);
-		// 粗體記號可能跨增量切成兩個 '*'；接合時把它們一併去掉。
-		if (_ThinkingPreview.EndsWith("*", StringComparison.Ordinal)
-			&& cleaned.StartsWith("*", StringComparison.Ordinal)) {
-			_ThinkingPreview = _ThinkingPreview[..^1] + cleaned[1..];
+		var start = 0;
+		while (true) {
+			var nl = Delta.IndexOf('\n', start);
+			if (nl < 0) {
+				AppendThinkingTailSegment(Delta[start..]);
+				break;
+			}
+			AppendThinkingTailSegment(Delta[start..nl]);
+			CloseThinkingTailLine();
+			start = nl + 1;
 		}
-		else {
-			_ThinkingPreview += cleaned;
+		PromoteThinkingTailLine();
+	}
+
+	private partial void RebuildThinkingTail(str Value) {
+		ResetThinkingTailState();
+		UpdateThinkingTail(Value);
+	}
+
+	private partial void ResetThinkingTailState() {
+		ResetThinkingTailLine();
+		_ThinkingTailPreview = "";
+		_ThinkingTailPreviewTruncated = false;
+	}
+
+	private partial void ResetThinkingTailLine() {
+		_ThinkingTailCurLine = "";
+		_ThinkingTailCurTruncated = false;
+		_ThinkingTailCurHasContent = false;
+		_ThinkingTailPendingStar = false;
+	}
+
+	private partial void AppendThinkingTailSegment(str Segment) {
+		var i = 0;
+		// 1: 上一段結尾落單的 '*' 與這一段開頭配對：開頭是 '*' 就消去一對，
+		//    否則把那顆星補回輸出（它不是粗體的一部分）。
+		if (_ThinkingTailPendingStar) {
+			if (Segment.Length > 0 && Segment[0] == '*') {
+				i = 1;
+			}
+			else {
+				AppendThinkingTailCur("*");
+			}
+			_ThinkingTailPendingStar = false;
 		}
+
+		// 2: 逐段掃描：`**` 成對消去；結尾單獨一顆星先暫存等下一段判定。
+		var runStart = i;
+		while (i < Segment.Length) {
+			if (Segment[i] != '*') {
+				i++;
+				continue;
+			}
+			if (i + 1 < Segment.Length && Segment[i + 1] == '*') {
+				if (i > runStart) {
+					AppendThinkingTailCur(Segment[runStart..i]);
+				}
+				i += 2;
+				runStart = i;
+				continue;
+			}
+			if (i + 1 == Segment.Length) {
+				if (i > runStart) {
+					AppendThinkingTailCur(Segment[runStart..i]);
+				}
+				_ThinkingTailPendingStar = true;
+				runStart = Segment.Length;
+				break;
+			}
+			i++;
+		}
+		if (runStart < Segment.Length) {
+			AppendThinkingTailCur(Segment[runStart..]);
+		}
+	}
+
+	private partial void AppendThinkingTailCur(str Text) {
+		if (str.IsNullOrEmpty(Text)) {
+			return;
+		}
+		if (!str.IsNullOrWhiteSpace(Text)) {
+			_ThinkingTailCurHasContent = true;
+		}
+		_ThinkingTailCurLine += Text;
+		var max = ChatStyles.ThinkingTailPreviewMaxChars;
+		if (_ThinkingTailCurLine.Length > max) {
+			_ThinkingTailCurLine = SafeTailChars(_ThinkingTailCurLine, max);
+			_ThinkingTailCurTruncated = true;
+		}
+	}
+
+	private partial void CloseThinkingTailLine() {
+		// 行尾仍落單的 '*' 屬於這一行本身（粗體不跨行配對）：補回再升級。
+		if (_ThinkingTailPendingStar) {
+			_ThinkingTailPendingStar = false;
+			AppendThinkingTailCur("*");
+		}
+		PromoteThinkingTailLine();
+		ResetThinkingTailLine();
+	}
+
+	private partial void PromoteThinkingTailLine() {
+		if (!_ThinkingTailCurHasContent) {
+			return;
+		}
+		var line = _ThinkingTailCurLine.Trim();
+		if (line.Length == 0) {
+			return;
+		}
+		_ThinkingTailPreview = line;
+		_ThinkingTailPreviewTruncated = _ThinkingTailCurTruncated;
+	}
+
+	private static partial str SafeTailChars(str Text, i32 MaxChars) {
+		if (MaxChars <= 0) {
+			return "";
+		}
+		if (Text.Length <= MaxChars) {
+			return Text;
+		}
+		var start = Text.Length - MaxChars;
+		// 不把 UTF-16 代理對切一半：起點落在低位代理時往前多取一個字元。
+		if (start > 0 && char.IsLowSurrogate(Text[start])) {
+			start--;
+		}
+		return Text[start..];
 	}
 
 	private static partial str CleanThinkingFirstLine(str Text) {

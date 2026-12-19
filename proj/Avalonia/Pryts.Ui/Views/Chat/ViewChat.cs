@@ -19,6 +19,10 @@ using Vm = VmChat;
 *串流*：文字增量只改助手氣泡的 `Text`，不重建控件樹；消息清單只在新增一項時變動，
 虛擬化容器會回收，長對話不會把整個控件樹撐大。
 
+*位置穩定*：清單內展開／收起按鈕取得焦點時，不讓內層 ScrollViewer 的
+`BringIntoViewOnFocusChange` 把該列捲走；這個開關必須設在實際的內層 ScrollViewer
+（不是 ListBox）上，否則同一個滑鼠位置第二次點擊會落到別的控件。
+
 *與 Vm 的分工*：視圖只做「控件、事件、把 UI 線程調度器交給 Vm」；
 哪些事件變成哪種氣泡、什麼時候可以發送，全在 `VmChat` 裡。
 """)]
@@ -32,6 +36,9 @@ public partial class ViewChat : AppViewBase<Vm> {
 
 	[Doc("消息流清單；虛擬化由它的內部 ScrollViewer 提供。")]
 	public ListBox? _ListTranscript;
+
+	[Doc("已設定好的實際內層 ScrollViewer；用來避免重複掛 ScrollChanged 與重複設焦點捲動開關。")]
+	ScrollViewer? _TranscriptScrollViewer;
 
 	[Doc("多行輸入框；Enter 發送、Shift+Enter 換行。")]
 	public TextBox? _InputBox;
@@ -68,6 +75,9 @@ public partial class ViewChat : AppViewBase<Vm> {
 
 	[Doc("把消息清單的滾動容器與「是否停在底部」追蹤掛上。")]
 	private partial void AttachTranscriptScrollTracking(ListBox List);
+
+	[Doc("找到消息清單實際的內層 ScrollViewer：關掉焦點自動 BringIntoView，並掛一次 ScrollChanged。")]
+	private partial void ConfigureTranscriptScrollViewer(ListBox List);
 
 	[Doc("建立待辦區塊：可折疊、唯讀，顯示本會話最後一份待辦清單。")]
 	public partial Control MkTodoPanel(Vm Vm);
@@ -227,6 +237,9 @@ public partial class ViewChat : AppViewBase<Vm> {
 
 	[Doc("以檔頭魔數判斷圖片 MIME 型別；不是支援的 PNG／JPEG／GIF／WebP 時回 null，不看副檔名。")]
 	public static partial str? SniffImageMediaType(byte[] Bytes);
+
+	[Doc("關掉指定 ScrollViewer 在焦點變更時的自動 BringIntoView；供消息流的實際內層 ScrollViewer 與測試共用。")]
+	public static partial void DisableBringIntoViewOnFocusChange(ScrollViewer Sv);
 
 	[Doc("樣式類名常量；禁止在代碼裡寫裸字串。")]
 	public static partial class Cls {

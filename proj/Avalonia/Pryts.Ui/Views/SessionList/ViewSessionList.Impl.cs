@@ -175,8 +175,10 @@ public partial class ViewSessionList {
 			VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
 			Content = _GroupsHost,
 		};
-		// 點側欄的展開／收起或「更多」時不要因焦點改變而自動滾動，否則按鈕會跑掉。
+		// 點側欄的展開／收起、選中列或按鈕時不要因取得焦點而自動 BringIntoView；
+		// 屬性要設在實際捲動的 ScrollViewer 本體，否則按鈕取得焦點時仍會被捲動。
 		ScrollViewer.SetBringIntoViewOnFocusChange(scroll, false);
+		_Scroll = scroll;
 
 		Vm.Sessions.CollectionChanged += (_, _) => RequestRebuild();
 		Vm.PropertyChanged += (_, e) => {

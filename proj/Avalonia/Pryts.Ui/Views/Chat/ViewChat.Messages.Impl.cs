@@ -119,12 +119,12 @@ public partial class ViewChat {
 		_ListTranscript = list;
 
 		// 點工具列／思考列的展開按鈕時，按鈕會取得焦點：
-		// 1. ScrollViewer 預設會把取得焦點的控件 BringIntoView；
+		// 1. 內層 ScrollViewer 預設會把取得焦點的控件 BringIntoView；
 		// 2. ListBox 預設會把選中項自動滾到可見位置。
-		// 兩者都會讓剛點的那一列跳走，使用者得追著滑鼠才能收起。全部關掉，
-		// 位置就留在指標下面，原位再點一次即可收起。
+		// 兩者都會讓剛點的那一列跳走，使用者得追著滑鼠才能收起。
+		// ListBox 的選中自動捲動在這裡關掉；內層 ScrollViewer 的焦點捲動由
+		// AttachTranscriptScrollTracking 找到實際 ScrollViewer 後關（附加屬性設在 ListBox 上不生效）。
 		list.AutoScrollToSelectedItem = false;
-		ScrollViewer.SetBringIntoViewOnFocusChange(list, false);
 
 		// 讓每一列的容器撐滿寬度：氣泡才能靠左右對齊，文字也才有正確的換行寬度。
 		list.Styles.Add(new Style(x => x.OfType<ListBoxItem>()) {
@@ -159,17 +159,38 @@ public partial class ViewChat {
 	}
 
 	private partial void AttachTranscriptScrollTracking(ListBox List) {
-		// 追蹤「是否停在底部」。只有本來就在底部時，新增訊息才跟著滾；
-		// 使用者往上翻閱歷史時不會被硬拽回來。
-		List.AttachedToVisualTree += (_, _) => {
-			var sv = List.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
-			if (sv is null) {
-				return;
-			}
-			sv.ScrollChanged += (_, _) => {
-				_AtBottom = sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - 8;
-			};
+		// 1: ListBox 的模板子項才是實際的 ScrollViewer；模板套用、掛上視覺樹與初次建立時
+		//    都要找到它（換模板時會換一個 ScrollViewer）。
+		List.TemplateApplied += (_, _) => ConfigureTranscriptScrollViewer(List);
+		List.AttachedToVisualTree += (_, _) => ConfigureTranscriptScrollViewer(List);
+		ConfigureTranscriptScrollViewer(List);
+	}
+
+	private partial void ConfigureTranscriptScrollViewer(ListBox List) {
+		var sv = List.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+		if (sv is null) {
+			return;
+		}
+		// 1: 焦點落在切換按鈕時不自動 BringIntoView。BringIntoViewOnFocusChange 是
+		//    ScrollViewer 讀「自己」的附加屬性；設在 ListBox 上不會影響內層 ScrollViewer，
+		//    必須設在這個實際的 ScrollViewer 上，否則點展開／收起會把該列捲走。
+		DisableBringIntoViewOnFocusChange(sv);
+
+		// 2: 同一個 ScrollViewer 只掛一次 ScrollChanged；追蹤「是否停在底部」。
+		if (ReferenceEquals(_TranscriptScrollViewer, sv)) {
+			return;
+		}
+		_TranscriptScrollViewer = sv;
+		sv.ScrollChanged += (_, _) => {
+			_AtBottom = sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - 8;
 		};
+		_AtBottom = sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - 8;
+	}
+
+	public static partial void DisableBringIntoViewOnFocusChange(ScrollViewer Sv) {
+		// 附加屬性必須寫在「實際接收 GotFocus 的 ScrollViewer」上；只寫在它的 Content/宿主
+		// （例如 ListBox）不會被內層 ScrollViewer 的 OnGotFocus 讀到。
+		ScrollViewer.SetBringIntoViewOnFocusChange(Sv, false);
 	}
 
 	public partial Control MkItem(VmChatItem Item) {

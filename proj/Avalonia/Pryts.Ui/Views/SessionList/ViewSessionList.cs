@@ -36,6 +36,9 @@ public partial class ViewSessionList : AppViewBase<VmSessionList> {
 	[Doc("會話清單分組容器；選中項或清單變動後按投影資料重建。")]
 	StackPanel? _GroupsHost;
 
+	[Doc("分組清單外層 ScrollViewer；重建時保存並還原捲動位置。")]
+	ScrollViewer? _Scroll;
+
 	[Doc("重建請求是否已排隊；多次請求合併成一次，避免整批替換會話時每加一條就重建整棵樹。")]
 	bool _RebuildQueued;
 
@@ -44,6 +47,27 @@ public partial class ViewSessionList : AppViewBase<VmSessionList> {
 
 	[Doc("已展開的工作區分組鍵；組內會話顯示超過前 8 條。")]
 	readonly HashSet<str> _ExpandedCwds = new(StringComparer.Ordinal);
+
+	[Doc("分組鍵 → 該組的持久控件束；展開／收起只切換其列的可見性與文字，不整樹重建。")]
+	readonly Dictionary<str, GroupControls> _GroupControls = new(StringComparer.Ordinal);
+
+	[Doc("""
+	一個工作區分組的持久控件束。
+	*為何保留控件參照*: 展開／收起若重建整棵樹，被點的按鈕會被刪除、焦點遺失且
+	ScrollViewer 可能重排位置；保留同一顆按鈕與控制項，原地切換可見性即可保持座標。
+	""")]
+	sealed class GroupControls {
+		[Doc("組頭箭頭文字（▾／▸）。")]
+		public TextBlock? Arrow;
+		[Doc("展開其餘會話／收起按鈕；組內不超過 8 條時為 null。")]
+		public Button? More;
+		[Doc("展開其餘會話／收起按鈕的文字。")]
+		public TextBlock? MoreLabel;
+		[Doc("展開時才顯示的其餘會話列。")]
+		public List<Control> ExtraRows = [];
+		[Doc("被收起的其餘會話數。")]
+		public i32 ExtraCount;
+	}
 
 	[Doc("上一次選中的分組鍵；用來只在選中變更時自動展開，不阻止使用者手動收起。")]
 	str _LastSelectedCwd = "";
@@ -73,8 +97,8 @@ public partial class ViewSessionList : AppViewBase<VmSessionList> {
 	[Doc("把一個分組投影成控件列（組頭＋會話列＋展開按鈕）。")]
 	private partial IList<Control> MkWorkspaceGroupControls(SessionGroupView Group, str SelectedKey, bool SelectionChanged);
 
-	[Doc("建立工作區組頭按鈕與右鍵選單。")]
-	private partial Grid MkWorkspaceHead(SessionGroupView Group, bool Expanded);
+	[Doc("建立工作區組頭按鈕與右鍵選單，並登錄箭頭參照供原地切換。")]
+	private partial Grid MkWorkspaceHead(SessionGroupView Group, bool Expanded, GroupControls Ui);
 
 	[Doc("建立工作區組頭右鍵選單：新建會話、新建工作區、在資料夾顯示、刪除工作區。")]
 	private partial ContextMenu MkWorkspaceMenu(SessionGroupView Group);
@@ -85,13 +109,13 @@ public partial class ViewSessionList : AppViewBase<VmSessionList> {
 	[Doc("建立會話列的單一選單（More 按鈕與右鍵共用同一實例）。")]
 	private partial MenuFlyout MkSessionFlyout(SessMeta Meta);
 
-	[Doc("建立展開其餘會話／收起的按鈕。")]
-	private partial Button MkExpandMoreButton(SessionGroupView Group, bool Expanded);
+	[Doc("建立展開其餘會話／收起的按鈕，並登錄按鈕與文字參照供原地切換。")]
+	private partial Button MkExpandMoreButton(SessionGroupView Group, bool Expanded, GroupControls Ui);
 
 	[Doc("建立空清單引導；區分搜尋無結果與尚無工作區。")]
 	private partial Control MkEmptyState(str Query);
 
-	[Doc("切換一個分組的展開狀態。")]
+	[Doc("原地切換一個分組的展開狀態：不重建控件、不更換被點按鈕。")]
 	private partial void ToggleExpanded(str Key);
 
 	[Doc("建立會話選單的項目。")]

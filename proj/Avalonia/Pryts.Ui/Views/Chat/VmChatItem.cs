@@ -250,6 +250,24 @@ public partial class VmChatAssistantItem : VmChatItem {
 	[Doc("思考首行是否已閉合（已看到換行或被覆寫成含換行的值）；閉合後首行不再變。")]
 	bool _ThinkingFirstLineClosed;
 
+	[Doc("串流中折疊標頭顯示的尾部預覽（最後一個非空行的尾端，已清粗體記號；串流完成後標頭改回首行預覽）。")]
+	str _ThinkingTailPreview = "";
+
+	[Doc("尾部預覽是否截去了開頭；為真時顯示加省略號前綴。")]
+	bool _ThinkingTailPreviewTruncated;
+
+	[Doc("目前最後一行（可能尚未閉合）的清理後尾端快取；超過顯示上限只保留最新尾端。")]
+	str _ThinkingTailCurLine = "";
+
+	[Doc("目前最後一行的尾端快取是否已截去開頭。")]
+	bool _ThinkingTailCurTruncated;
+
+	[Doc("目前最後一行是否已出現非空白內容（只有空白的新行還不算最後一個非空行）。")]
+	bool _ThinkingTailCurHasContent;
+
+	[Doc("跨 chunk 的粗體記號：上個片段結尾落單的 `*` 先暫存，下個片段開頭是 `*` 時成對消去。")]
+	bool _ThinkingTailPendingStar;
+
 	[Doc("是否仍在串流；串流中在氣泡尾部顯示一個游標記號。")]
 	public bool IsStreaming {
 		get;
@@ -287,8 +305,35 @@ public partial class VmChatAssistantItem : VmChatItem {
 	[Doc("依目前狀態組出助手動作清單；每次讀取都反映最新的思考、正文與用量時間。")]
 	public partial IList<VmChatAction> BuildAssistantActions();
 
-	[Doc("依新舊 Thinking 維護首行預覽快取；追加且首行未閉合時只處理新增片段。")]
+	[Doc("依新舊 Thinking 維護首行與尾部預覽快取；追加時只處理新增片段。")]
 	private partial void UpdateThinkingPreview(str Previous, str Value);
+
+	[Doc("依追加片段維護尾部預覽快取（最後一個非空行的尾端）；只處理新增片段，不重掃全文。")]
+	private partial void UpdateThinkingTail(str Delta);
+
+	[Doc("由完整文字重建尾部預覽快取（覆寫或初始化時一次）。")]
+	private partial void RebuildThinkingTail(str Value);
+
+	[Doc("清空尾部預覽與目前行的全部狀態（空思考或重建前）。")]
+	private partial void ResetThinkingTailState();
+
+	[Doc("處理一段不含換行的文字：清掉粗體 `**`（含跨 chunk 落單星號）並加入目前行尾端快取。")]
+	private partial void AppendThinkingTailSegment(str Segment);
+
+	[Doc("把清理後文字加入目前行尾端快取，超過顯示上限只留最新尾端。")]
+	private partial void AppendThinkingTailCur(str Text);
+
+	[Doc("目前行結束（遇到換行或重建收尾）：補回落單星號、升級非空行並清空行快取。")]
+	private partial void CloseThinkingTailLine();
+
+	[Doc("目前行有非空白內容時，把它的尾端升級成顯示用的尾部預覽。")]
+	private partial void PromoteThinkingTailLine();
+
+	[Doc("清空目前行快取，準備開始新的一行。")]
+	private partial void ResetThinkingTailLine();
+
+	[Doc("取字串最後 N 個字元，不切開代理對。")]
+	private static partial str SafeTailChars(str Text, i32 MaxChars);
 
 	[Doc("取文字第一行並清掉 Markdown 粗體記號（`**`）。")]
 	private static partial str CleanThinkingFirstLine(str Text);
@@ -317,7 +362,7 @@ public partial class VmChatAssistantItem : VmChatItem {
 		}
 	}
 
-	[Doc("思考列的標題：收起時顯示首行預覽（取快取），展開時只顯示「思考」。")]
+	[Doc("思考列的標題：串流中收起顯示最後非空行的尾端（尾端快取）；完成後收起顯示首行預覽（首行快取）；展開時只顯示「思考」。")]
 	public partial str ThinkingHeader { get; }
 
 	[Doc("是否顯示思考正文；只有展開且有內容時才顯示。")]

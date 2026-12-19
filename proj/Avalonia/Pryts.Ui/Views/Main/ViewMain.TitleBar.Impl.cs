@@ -43,6 +43,8 @@ public partial class ViewMain {
 		};
 		sideToggle.OnClick(_ => SetSidebarCollapsed(!SidebarCollapsed));
 		ToolTip.SetTip(sideToggle, Todo.I18n("收合或展開側欄"));
+		// 側欄開關常駐在標題欄：收合／展開都點同一顆，座標不隨主區位移而改變。
+		_BtnExpandSidebar = sideToggle;
 		left.Children(
 			sideToggle,
 			new TextBlock {

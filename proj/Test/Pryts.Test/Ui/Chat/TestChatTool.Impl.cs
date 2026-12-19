@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Pryts.Core;
 using Pryts.Core.Agent;
 using Pryts.Core.Llm;
@@ -19,6 +20,9 @@ public partial class TestVmChat {
 		this.AddTestCase(nameof(Chat_Assistant_ActionsTrackStreaming), Chat_Assistant_ActionsTrackStreaming!);
 		this.AddTestCase(nameof(Chat_Assistant_StreamingChangeNotifiesDerived), Chat_Assistant_StreamingChangeNotifiesDerived!);
 		this.AddTestCase(nameof(Chat_Assistant_ThinkingPreviewIncremental), Chat_Assistant_ThinkingPreviewIncremental!);
+		this.AddTestCase(nameof(Chat_Assistant_ThinkingStreamingPreview), Chat_Assistant_ThinkingStreamingPreview!);
+		this.AddTestCase(nameof(Chat_Assistant_ThinkingTailChunkAndWidth), Chat_Assistant_ThinkingTailChunkAndWidth!);
+		this.AddTestCase(nameof(Chat_TranscriptScrollPolicy_DisablesFocusBringIntoView), Chat_TranscriptScrollPolicy_DisablesFocusBringIntoView!);
 		this.AddTestCase(nameof(Chat_ImageSniff_RecognizesMagicBytes), Chat_ImageSniff_RecognizesMagicBytes!);
 	}
 
@@ -138,6 +142,73 @@ public partial class TestVmChat {
 		var Preview = Item.ThinkingHeader;
 		Item.AppendThinking("再追加");
 		T(Item.ThinkingHeader == Preview, "首行閉合後追加內容不應重算首行預覽");
+		return NIL;
+	}
+
+	public partial async Task<nil> Chat_Assistant_ThinkingStreamingPreview(obj? O) {
+		var T = Assert.IsTrue;
+		var Item = new VmChatAssistantItem { IsStreaming = true };
+
+		// 1: 串流中折疊：標頭跟隨最後一個非空行，而不是停在首行。
+		Item.AppendThinking("第一行");
+		T(Item.ThinkingHeader.Contains("第一行", StringComparison.Ordinal), $"串流中應顯示最新行，實際 '{Item.ThinkingHeader}'");
+		Item.AppendThinking("\n第二");
+		T(Item.ThinkingHeader.Contains("第二", StringComparison.Ordinal), $"換行後應顯示新行，實際 '{Item.ThinkingHeader}'");
+		T(!Item.ThinkingHeader.Contains("第一行", StringComparison.Ordinal), "換行後標頭不應停在首行");
+		Item.AppendThinking("行尾");
+		T(Item.ThinkingHeader.Contains("第二行尾", StringComparison.Ordinal), $"標頭應跟隨最新尾部，實際 '{Item.ThinkingHeader}'");
+		// 行尾空白／空行不應把最後一個非空行蓋掉。
+		Item.AppendThinking("\n");
+		T(Item.ThinkingHeader.Contains("第二行尾", StringComparison.Ordinal), "端點換行後仍應顯示最後非空行");
+
+		// 2: 展開時標頭只顯示標題，正文仍是完整 Thinking。
+		Item.ThinkingExpanded = true;
+		T(!Item.ThinkingHeader.Contains("第二行尾", StringComparison.Ordinal), "展開時標頭不應塞尾部預覽");
+		T(Item.ShowThinkingBody, "展開且有思考時應顯示正文");
+		T(Item.Thinking == "第一行\n第二行尾\n", $"Thinking 正文不應被預覽改寫，實際 '{Item.Thinking}'");
+		Item.ThinkingExpanded = false;
+		T(Item.ThinkingHeader.Contains("第二行尾", StringComparison.Ordinal), "收起後應恢復尾部預覽");
+
+		// 3: 串流完成後，折疊單行改回首行預覽。
+		Item.MarkStreamEnded();
+		T(!Item.IsStreaming, "串流應已結束");
+		T(Item.ThinkingHeader.Contains("第一行", StringComparison.Ordinal), $"完成後應回首行，實際 '{Item.ThinkingHeader}'");
+		T(!Item.ThinkingHeader.Contains("第二行尾", StringComparison.Ordinal), "完成後不應再顯示尾部預覽");
+		return NIL;
+	}
+
+	public partial async Task<nil> Chat_Assistant_ThinkingTailChunkAndWidth(obj? O) {
+		var T = Assert.IsTrue;
+		var Item = new VmChatAssistantItem { IsStreaming = true };
+
+		// 1: `**` 跨增量切成兩個片段，仍應成對消去。
+		Item.AppendThinking("前");
+		Item.AppendThinking("*");
+		Item.AppendThinking("*粗");
+		Item.AppendThinking("體**後尾");
+		T(!Item.ThinkingHeader.Contains("**", StringComparison.Ordinal), $"粗體記號應被清掉，實際 '{Item.ThinkingHeader}'");
+		T(Item.ThinkingHeader.Contains("粗體後尾", StringComparison.Ordinal), $"尾部預覽應保留粗體內容，實際 '{Item.ThinkingHeader}'");
+
+		// 2: 最後一行超寬：顯示最新尾端並加省略號前綴，不把整段長行塞進標頭。
+		var LongPrefix = new string('a', 200);
+		Item.AppendThinking("\n" + LongPrefix + "最新尾端");
+		T(Item.ThinkingHeader.Contains("最新尾端", StringComparison.Ordinal), $"超寬行應優先顯示最新尾端，實際 '{Item.ThinkingHeader}'");
+		T(!Item.ThinkingHeader.Contains(LongPrefix, StringComparison.Ordinal), "超寬行不應把整段長行塞進標頭");
+		T(Item.ThinkingHeader.Contains("…", StringComparison.Ordinal), $"截去開頭的尾端預覽應加省略號前綴，實際 '{Item.ThinkingHeader}'");
+
+		// 3: 長行繼續追加時尾部快取仍會更新，且不會重新出現粗體記號。
+		Item.AppendThinking("*");
+		Item.AppendThinking("*新");
+		T(!Item.ThinkingHeader.Contains("**", StringComparison.Ordinal), "長行跨片段粗體記號也應清掉");
+		T(Item.ThinkingHeader.Contains("最新尾端新", StringComparison.Ordinal), $"長行追加後仍應看見最新尾端，實際 '{Item.ThinkingHeader}'");
+		return NIL;
+	}
+
+	public partial async Task<nil> Chat_TranscriptScrollPolicy_DisablesFocusBringIntoView(obj? O) {
+		var T = Assert.IsTrue;
+		var Sv = new ScrollViewer();
+		ViewChat.DisableBringIntoViewOnFocusChange(Sv);
+		T(!ScrollViewer.GetBringIntoViewOnFocusChange(Sv), "實際 ScrollViewer 的焦點變更自動 BringIntoView 應被關掉");
 		return NIL;
 	}
 

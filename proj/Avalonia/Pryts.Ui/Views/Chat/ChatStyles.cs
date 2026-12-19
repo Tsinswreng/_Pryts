@@ -98,4 +98,13 @@ public static partial class ChatStyles {
 
 	[Doc("工具參數的截斷長度。")]
 	public const i32 ArgsPreviewMaxChars = 4000;
+
+	[Doc($$"""
+	思考列（串流中折疊）尾部預覽保留的字數上限。
+	*為何有上限*: 思考可能是一整條沒有換行的長串；若把最後一行整段塞進標頭，
+	文字方塊的末端省略號會先裁掉尾端，反而看不到最新內容。保留最新尾端
+	並加省略號前綴，讓使用者優先看到正在產生的部分。以 {{nameof(ContentMaxWidth)}} 的
+	閱讀欄寬與標頭字級估算，取留有餘裕的 64 字（中英混排都不至於被再次截掉尾端）。
+	""")]
+	public const i32 ThinkingTailPreviewMaxChars = 64;
 }

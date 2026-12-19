@@ -21,9 +21,12 @@ public partial class ViewSessionList {
 		if (_GroupsHost is null) {
 			return;
 		}
+		// 重建只發生在資料／搜尋／排序真的變動時；保存捲動位置，避免清空再加入時跳回頂端。
+		var oldOffset = _Scroll?.Offset ?? default;
 		// Children(...) 是附加語義；整批重建前先清掉上一輪的控件樹，避免重複列。
 		_GroupsHost.Children.Clear();
 		_RowBtns.Clear();
+		_GroupControls.Clear();
 		var selectedKey = SessionGroupProjector.GroupKeyOf(Vm.Selected, Vm.Workspaces);
 		var selectionChanged = !str.Equals(_LastSelectedCwd, selectedKey, StringComparison.Ordinal);
 		var groups = SessionGroupProjector.Project(
@@ -42,6 +45,9 @@ public partial class ViewSessionList {
 			controls.Add(MkEmptyState(Vm.SearchText.Trim()));
 		}
 		_GroupsHost.Children(controls.ToArray());
+		if (_Scroll is not null && oldOffset.Y > 0) {
+			_Scroll.Offset = new Vector(_Scroll.Offset.X, oldOffset.Y);
+		}
 		_LastSelectedCwd = selectedKey;
 	}
 
@@ -52,25 +58,31 @@ public partial class ViewSessionList {
 			_ExpandedCwds.Add(key);
 		}
 		var expanded = _ExpandedCwds.Contains(key);
-		controls.Add(MkWorkspaceHead(Group, expanded));
-		var shown = expanded ? Group.All : Group.All.Take(8).ToList();
-		for (var i = 0; i < shown.Count; i++) {
-			var meta = shown[i];
+		var ui = new GroupControls {
+			ExtraCount = Math.Max(0, Group.All.Count - 8),
+		};
+		controls.Add(MkWorkspaceHead(Group, expanded, ui));
+		var first = Group.All.Take(8).ToList();
+		for (var i = 0; i < first.Count; i++) {
+			var meta = first[i];
 			controls.Add(MkSessionRow(meta, Vm.Selected?.Id == meta.Id));
 		}
 		if (Group.All.Count > 8) {
-			var more = MkExpandMoreButton(Group, expanded);
-			if (expanded) {
-				// 展開後把「收起」按鈕固定在第 8 列之後、其餘會話之前；滑鼠不用追著它跑。
-				controls.Insert(9, more);
-			} else {
-				controls.Add(more);
+			// 「展開／收起」固定在第 8 列之後、其餘會話之前；展開只切換可見性，不換位置。
+			controls.Add(MkExpandMoreButton(Group, expanded, ui));
+			for (var i = 8; i < Group.All.Count; i++) {
+				var meta = Group.All[i];
+				var row = MkSessionRow(meta, Vm.Selected?.Id == meta.Id);
+				row.IsVisible = expanded;
+				ui.ExtraRows.Add(row);
+				controls.Add(row);
 			}
 		}
+		_GroupControls[key] = ui;
 		return controls;
 	}
 
-	private partial Grid MkWorkspaceHead(SessionGroupView Group, bool Expanded) {
+	private partial Grid MkWorkspaceHead(SessionGroupView Group, bool Expanded, GroupControls Ui) {
 		var key = SessionGroupProjector.GroupKeyOfGroup(Group);
 		var headRow = new Grid {
 			Height = AppTheme.SidebarGroupHeadHeight,
@@ -89,13 +101,15 @@ public partial class ViewSessionList {
 			Spacing = AppTheme.SidebarGroupSpacing,
 			VerticalAlignment = VAlign.Center,
 		};
+		var arrow = new TextBlock {
+			Text = Expanded ? "▾" : "▸",
+			FontSize = AppTheme.FontSmall,
+			Foreground = AppTheme.TextMuted,
+			VerticalAlignment = VAlign.Center,
+		};
+		Ui.Arrow = arrow;
 		headContent.Children(
-			new TextBlock {
-				Text = Expanded ? "▾" : "▸",
-				FontSize = AppTheme.FontSmall,
-				Foreground = AppTheme.TextMuted,
-				VerticalAlignment = VAlign.Center,
-			},
+			arrow,
 			new TextBlock {
 				Text = Group.IsUngrouped ? $"🗂 {displayName}" : $"📁 {displayName}",
 				FontSize = AppTheme.FontNormal,
@@ -124,10 +138,7 @@ public partial class ViewSessionList {
 			? Todo.I18n("未分組會話：沒有對應的已註冊工作區")
 			: Todo.I18n("右鍵：新建會話／新建工作區／在資料夾顯示／刪除工作區"));
 		Grid.SetColumnSpan(head, 3);
-		head.OnClick(_ => {
-			ToggleExpanded(key);
-			RebuildGroups();
-		});
+		head.OnClick(_ => ToggleExpanded(key));
 		headRow.Children(head);
 		return headRow;
 	}
@@ -159,7 +170,7 @@ public partial class ViewSessionList {
 		return menu;
 	}
 
-	private partial Button MkExpandMoreButton(SessionGroupView Group, bool Expanded) {
+	private partial Button MkExpandMoreButton(SessionGroupView Group, bool Expanded, GroupControls Ui) {
 		var key = SessionGroupProjector.GroupKeyOfGroup(Group);
 		var text = new TextBlock {
 			Text = Expanded
@@ -168,6 +179,7 @@ public partial class ViewSessionList {
 			FontSize = AppTheme.FontSmall,
 			Foreground = AppTheme.TextMuted,
 		};
+		Ui.MoreLabel = text;
 		var btn = new Button {
 			Content = text,
 			Background = Brushes.Transparent,
@@ -177,10 +189,8 @@ public partial class ViewSessionList {
 			HorizontalContentAlignment = HAlign.Left,
 			Padding = AppTheme.SidebarGroupMoreMargin,
 		};
-		btn.OnClick(_ => {
-			ToggleExpanded(key);
-			RebuildGroups();
-		});
+		Ui.More = btn;
+		btn.OnClick(_ => ToggleExpanded(key));
 		ToolTip.SetTip(btn, Expanded ? Todo.I18n("收起此工作區的其餘會話") : Todo.I18n("展開此工作區的其餘會話"));
 		return btn;
 	}
@@ -212,8 +222,30 @@ public partial class ViewSessionList {
 	}
 
 	private partial void ToggleExpanded(str Key) {
-		if (!_ExpandedCwds.Remove(Key)) {
+		// 原地切換可見性與文字：同一顆按鈕留在同一位置，焦點不轉移，
+		// 第二次點同一座標仍是同一顆按鈕，能立即收起／再展開。
+		var expanded = !_ExpandedCwds.Remove(Key);
+		if (expanded) {
 			_ExpandedCwds.Add(Key);
+		}
+		if (!_GroupControls.TryGetValue(Key, out var ui)) {
+			return;
+		}
+		foreach (var row in ui.ExtraRows) {
+			row.IsVisible = expanded;
+		}
+		if (ui.Arrow is not null) {
+			ui.Arrow.Text = expanded ? "▾" : "▸";
+		}
+		if (ui.MoreLabel is not null) {
+			ui.MoreLabel.Text = expanded
+				? Todo.I18n("收起")
+				: Todo.I18n($"展開其餘 {ui.ExtraCount} 個會話");
+		}
+		if (ui.More is not null) {
+			ToolTip.SetTip(ui.More, expanded
+				? Todo.I18n("收起此工作區的其餘會話")
+				: Todo.I18n("展開此工作區的其餘會話"));
 		}
 	}
 

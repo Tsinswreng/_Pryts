@@ -68,6 +68,9 @@ public partial class ViewMain {
 		trailGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
 
 		var trailList = new ListBox { Background = AppTheme.PanelBg };
+		// 點軌跡列選中時不要因焦點或 ListBox 的自動捲動把被點的列帶走；使用者自己捲才捲。
+		trailList.AutoScrollToSelectedItem = false;
+		ScrollViewer.SetBringIntoViewOnFocusChange(trailList, false);
 		trailList.ItemsSource(_ViewChat!.Vm, x => x.Trail);
 		trailList.ItemTemplate(new FuncDataTemplate<VmTrailItem>((Item, _) => {
 			if (Item is null) {
@@ -152,21 +155,8 @@ public partial class ViewMain {
 			Spacing = AppTheme.HeaderLeftSpacing,
 			VerticalAlignment = VAlign.Center,
 		};
-		_BtnExpandSidebar = new Button {
-			Content = new TextBlock {
-				Text = "▶",
-				FontSize = AppTheme.FontNormal,
-				Foreground = AppTheme.TextMuted,
-			},
-			Background = Brushes.Transparent,
-			BorderThickness = new Thickness(0),
-			CornerRadius = new CornerRadius(0),
-			Padding = AppTheme.ExpandButtonPadding,
-			VerticalAlignment = VAlign.Center,
-			IsVisible = SidebarCollapsed,
-		};
-		_BtnExpandSidebar.OnClick(_ => SetSidebarCollapsed(false));
-		ToolTip.SetTip(_BtnExpandSidebar, Todo.I18n("展開側欄"));
+		// 側欄開關只留標題欄那顆常駐按鈕（ViewMain.TitleBar 的 _BtnExpandSidebar）：
+		// 同一顆按鈕在收合／展開兩個狀態下座標都不變，滑鼠不用追著另一顆按鈕跑。
 		var title = new TextBlock {
 			FontSize = AppTheme.FontLarge,
 			Foreground = AppTheme.TextPrimary,
@@ -174,7 +164,7 @@ public partial class ViewMain {
 			TextTrimming = TextTrimming.CharacterEllipsis,
 		};
 		title.Text(Vm, x => x.TitleText);
-		left.Children(_BtnExpandSidebar, title);
+		left.Children(title);
 		return left;
 	}
 

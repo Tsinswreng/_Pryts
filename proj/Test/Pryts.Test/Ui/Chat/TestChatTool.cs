@@ -27,6 +27,15 @@ public partial class TestVmChat {
 	[Doc("思考首行預覽快取：追加增量只攤銷新增片段，粗體記號移除且閉合後不再重算。")]
 	public partial Task<nil> Chat_Assistant_ThinkingPreviewIncremental(obj? O);
 
+	[Doc("串流中折疊的思考標頭顯示最後非空行的尾端；完成後回首行，展開與正文不受影響。")]
+	public partial Task<nil> Chat_Assistant_ThinkingStreamingPreview(obj? O);
+
+	[Doc("思考尾部快取處理跨 chunk 粗體記號；最後一行超寬時保留最新尾端並加省略號前綴。")]
+	public partial Task<nil> Chat_Assistant_ThinkingTailChunkAndWidth(obj? O);
+
+	[Doc("消息流內層 ScrollViewer 的焦點變更自動 BringIntoView 必須關閉，避免點切換控件後被捲走。")]
+	public partial Task<nil> Chat_TranscriptScrollPolicy_DisablesFocusBringIntoView(obj? O);
+
 	[Doc("圖片型別由檔頭魔數判定，不看副檔名；未知格式回 null。")]
 	public partial Task<nil> Chat_ImageSniff_RecognizesMagicBytes(obj? O);
 }

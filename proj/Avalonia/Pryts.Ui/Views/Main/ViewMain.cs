@@ -45,7 +45,7 @@ public partial class ViewMain : AppViewBase<VmMain> {
 	[Doc("垂直分隔條；折疊時隱藏。")]
 	public GridSplitter? _SidebarSplitter;
 
-	[Doc("收合後在標題列最左出現的「展開側欄」按鈕。")]
+	[Doc("標題欄左側的側欄開關；同一顆按鈕在收合與展開間切換，座標保持不變。")]
 	public Button? _BtnExpandSidebar;
 
 	[Doc("左側會話清單子視圖。")]

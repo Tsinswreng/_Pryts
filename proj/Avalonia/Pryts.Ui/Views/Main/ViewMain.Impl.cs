@@ -326,9 +326,7 @@ public partial class ViewMain {
 		if (_SidebarSplitter is not null) {
 			_SidebarSplitter.IsVisible = !Collapsed;
 		}
-		if (_BtnExpandSidebar is not null) {
-			_BtnExpandSidebar.IsVisible = Collapsed;
-		}
+		// 標題欄的側欄開關保持常駐與同座標，不再切換可見性。
 	}
 
 	public partial async Task<str?> PickFolderWithDialog(CT Ct) {
