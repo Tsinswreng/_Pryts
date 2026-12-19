@@ -764,7 +764,8 @@ public partial class SvcAgent {
 
 	public partial async IAsyncEnumerable<SessEv> Follow(
 		str SessId,
-		CT Ct
+		CT Ct,
+		Action? OnReplayEnd
 	) {
 		// 1: 先訂閱再回放，才不會漏掉「回放與訂閱之間」追加的事件。
 		var Reader = Hub.Subscribe(SessId, out var Ch);
@@ -775,7 +776,16 @@ public partial class SvcAgent {
 				yield return Ev;
 			}
 
-			// 2: 回放結束。先把「回放期間已排隊且已回放過」的事件吃掉：
+			// 2: 回放界線。UI 批次要把不足一批的尾段在界線套完；它不能靠這個流結束來判斷。
+			//    呼叫端拋例外不該拆掉整條跟隨，故只記警告、繼續接實時事件。
+			try {
+				OnReplayEnd?.Invoke();
+			}
+			catch (Exception Ex) {
+				AppLog.Warn($"[SvcAgent.Follow] sess={SessId} 的 OnReplayEnd 回呼失敗：{Ex.Message}");
+			}
+
+			// 3: 回放結束。先把「回放期間已排隊且已回放過」的事件吃掉：
 			//    它們是重複的，且必須在下一個 await 之前處理，否則會被當成新事件送出去。
 			while (Reader.TryRead(out var Queued)) {
 				if (Seen.Contains(Queued.Id)) {
@@ -783,10 +793,10 @@ public partial class SvcAgent {
 				}
 				yield return Queued;
 			}
-			// 3: 去重集合只在回放期有用，現在整份丟掉，跟隨一段長會話不再額外佔記憶體。
+			// 4: 去重集合只在回放期有用，現在整份丟掉，跟隨一段長會話不再額外佔記憶體。
 			Seen.Clear();
 
-			// 4: 之後接上實時事件；此時 channel 裏只會有回放之後新追加的事件。
+			// 5: 之後接上實時事件；此時 channel 裏只會有回放之後新追加的事件。
 			while (true) {
 				SessEv Ev;
 				try {

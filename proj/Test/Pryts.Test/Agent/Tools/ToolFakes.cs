@@ -180,7 +180,7 @@ public sealed class FakeAgentSvc : IAgentSvc {
 		}, Ct);
 	}
 
-	public IAsyncEnumerable<SessEv> Follow(str SessId, CT Ct) {
+	public IAsyncEnumerable<SessEv> Follow(str SessId, CT Ct, Action? OnReplayEnd = null) {
 		return Store.Read(SessId, Ct);
 	}
 

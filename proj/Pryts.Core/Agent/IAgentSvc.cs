@@ -143,8 +143,13 @@ public interface IAgentCoreSvc{
 	[Doc("中止該會話正在進行的一輪。沒有進行中的輪時為空操作。")]
 	void Cancel(str SessId);
 
-	[Doc("跟隨會話事件; 用於界面訂閱已有會話。")]
-	IAsyncEnumerable<SessEv> Follow(str SessId, CT Ct);
+	[Doc($$"""
+	跟隨會話事件; 用於界面訂閱已有會話。
+
+	*回放不會自己結束*: 回放完既有事件後，流會繼續等實時事件，故呼叫方不能靠「流結束」判斷歷史已套完。
+	#Prm[{{nameof(OnReplayEnd)}}][歷史事件全部回放完、開始接實時事件前呼叫一次；沒有回放時也會呼叫。]
+	""")]
+	IAsyncEnumerable<SessEv> Follow(str SessId, CT Ct, Action? OnReplayEnd = null);
 }
 
 [Doc("排隊訊息投遞能力。")]

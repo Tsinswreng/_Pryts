@@ -6,7 +6,9 @@ using Pryts.Client.Infra.Cfg;
 using Pryts.Client.Infra.Workspace;
 using Pryts.Core.Agent;
 using Pryts.Core.Infra;
+using Pryts.Core.Llm;
 using Pryts.Core.Session;
+using Pryts.Core.Tools;
 using Pryts.Test.Agent.Engine;
 using Pryts.Test.Ui.Chat;
 using Pryts.Ui.Views.Chat;
@@ -41,6 +43,10 @@ public partial class TestConfigArch {
 		this.AddTestCase(nameof(Slash_Cwd_Missing_DirRejected), Slash_Cwd_Missing_DirRejected!);
 		this.AddTestCase(nameof(VmChat_SelectModel_FullRef_NoGlobalWrite), VmChat_SelectModel_FullRef_NoGlobalWrite!);
 		this.AddTestCase(nameof(VmChat_OpenSessionAsync_AwaitsModels), VmChat_OpenSessionAsync_AwaitsModels!);
+		this.AddTestCase(nameof(ChatProjector_ToolResultsResolveStates), ChatProjector_ToolResultsResolveStates!);
+		this.AddTestCase(nameof(ChatProjector_StaleRunningReconciled), ChatProjector_StaleRunningReconciled!);
+		this.AddTestCase(nameof(VmChat_Follow_FlushesReplayTail), VmChat_Follow_FlushesReplayTail!);
+		this.AddTestCase(nameof(VmChat_Follow_ReconcilesStaleRunning), VmChat_Follow_ReconcilesStaleRunning!);
 	}
 
 	[Doc("造一個臨時目錄並回傳正規化路徑；呼叫方負責刪除。")]
@@ -682,6 +688,137 @@ public partial class TestConfigArch {
 		Vm.OpenSession(Meta2.Id);
 		T(Vm.SessionId == Meta2.Id, "同步 OpenSession 應立即切換 SessionId");
 		return NIL;
+	}
+
+	public partial async Task<nil> ChatProjector_ToolResultsResolveStates(obj? O) {
+		var T = Assert.IsTrue;
+		var P = new ChatEvProjector();
+
+		// 1: 成功結果：Running → Ok。
+		var CallOk = new ToolCall { Id = "call-ok", Name = "bash", ArgsJson = "{}" };
+		P.Apply(SessEvMk.ToolCallEv(CallOk));
+		var CardOk = P.Items.OfType<VmChatToolItem>().Single();
+		T(CardOk.IsRunning, "ToolCall 後應先顯示執行中");
+		P.Apply(SessEvMk.ToolResultEv(CallOk, new ToolOut { Content = "ok" }));
+		T(CardOk.State == EToolState.Ok, $"成功結果後應為 Ok，實際 {CardOk.State}");
+		T(CardOk.HasResult, "成功結果後應有結果正文");
+
+		// 2: 失敗結果：Running → Failed。
+		var CallErr = new ToolCall { Id = "call-err", Name = "bash", ArgsJson = "{}" };
+		P.Apply(SessEvMk.ToolCallEv(CallErr));
+		var CardErr = P.Items.OfType<VmChatToolItem>().Single(x => x.ToolCallId == "call-err");
+		P.Apply(SessEvMk.ToolResultEv(CallErr, new ToolOut { Content = "bad", IsError = true }));
+		T(CardErr.State == EToolState.Failed, $"失敗結果後應為 Failed，實際 {CardErr.State}");
+		T(CardErr.HasResult, "失敗結果也應有結果正文");
+		return NIL;
+	}
+
+	public partial async Task<nil> ChatProjector_StaleRunningReconciled(obj? O) {
+		var T = Assert.IsTrue;
+		var P = new ChatEvProjector();
+		var Call = new ToolCall { Id = "call-stale", Name = "bash", ArgsJson = "{}" };
+		P.Apply(SessEvMk.ToolCallEv(Call));
+		var Card = P.Items.OfType<VmChatToolItem>().Single();
+		T(Card.IsRunning, "尚未對賬前應為執行中");
+
+		// 1: 重啟／非執行中會話的對賬：仍為 Running 的工具必須轉失敗並有說明。
+		P.MarkUnfinishedToolsInterrupted();
+		T(!Card.IsRunning, "對賬後不得停在執行中");
+		T(Card.State == EToolState.Failed, $"對賬後應為 Failed，實際 {Card.State}");
+		T(Card.HasResult, "對賬後應留下中斷說明");
+		T(!str.IsNullOrWhiteSpace(Card.Result), "中斷說明不該是空字串");
+		return NIL;
+	}
+
+	public partial async Task<nil> VmChat_Follow_FlushesReplayTail(obj? O) {
+		var T = Assert.IsTrue;
+		var Env = EngineTestKit.MkEnv(10, 60000, EPermMode.Full);
+		try {
+			var Meta = await Env.Store.Create(new SessMeta { Cwd = Env.Cwd, Title = "tail" }, CT.None);
+
+			// 造 131 條事件：SessMeta(1) + 126 填充(2..127) + ToolCall(128) +
+			// spacer(129) + ToolResult(130) + TurnEnd(131)。
+			// 舊版批次只在流結束時刷尾批；ToolCall 在第二個滿批，ToolResult 在尾批（129+），
+			// 會永遠卡在 Running。這個 fixture 專門守住回放界線的尾批 flush。
+			var Evs = new List<SessEv>();
+			for (var I = 0; I < 126; I++) {
+				Evs.Add(SessEvMk.UserMsg($"filler {I}"));
+			}
+			var Call = new ToolCall { Id = "call-tail", Name = "bash", ArgsJson = "{}" };
+			Evs.Add(SessEvMk.ToolCallEv(Call));
+			Evs.Add(SessEvMk.UserMsg("spacer"));
+			Evs.Add(SessEvMk.ToolResultEv(Call, new ToolOut { Content = "ok" }));
+			Evs.Add(SessEvMk.TurnEnd(SvcStopReason.EndTurn));
+			await Env.Store.AppendBatch(Meta.Id, Evs, CT.None);
+
+			var Vm = VmChat.Mk(Env.Agent, Env.Store, null, null, null);
+			using var Cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+			var Follow = Vm.FollowAsync(Meta.Id, Cts.Token);
+			VmChatToolItem? Card = null;
+			var Deadline = Environment.TickCount64 + 4000;
+			while (Environment.TickCount64 < Deadline) {
+				Card = Vm.Items.OfType<VmChatToolItem>().FirstOrDefault(x => x.ToolCallId == "call-tail");
+				if (Card is { State: EToolState.Ok }) {
+					break;
+				}
+				await Task.Delay(10);
+			}
+			Cts.Cancel();
+			try {
+				await Follow.WaitAsync(TimeSpan.FromSeconds(5));
+			}
+			catch (OperationCanceledException) {
+			}
+
+			T(Card is not null, "尾批的 ToolCall 應已被投影，不能只停在 128 條");
+			T(Card!.State == EToolState.Ok, $"尾批 ToolResult 應把工具轉 Ok，實際 {Card.State}");
+			T(!Card.IsRunning, "回放完成後工具不得停在執行中");
+			T(Vm.Items.OfType<VmChatToolItem>().All(x => !x.IsRunning), "回放後不得有任何工具停在執行中");
+			return NIL;
+		}
+		finally {
+			Env.Agent.Dispose();
+			Env.Dispose();
+		}
+	}
+
+	public partial async Task<nil> VmChat_Follow_ReconcilesStaleRunning(obj? O) {
+		var T = Assert.IsTrue;
+		var Env = EngineTestKit.MkEnv(10, 60000, EPermMode.Full);
+		try {
+			var Meta = await Env.Store.Create(new SessMeta { Cwd = Env.Cwd, Title = "stale" }, CT.None);
+			var Call = new ToolCall { Id = "call-stale-follow", Name = "bash", ArgsJson = "{}" };
+			await Env.Store.AppendBatch(Meta.Id, [SessEvMk.ToolCallEv(Call)], CT.None);
+
+			var Vm = VmChat.Mk(Env.Agent, Env.Store, null, null, null);
+			using var Cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+			var Follow = Vm.FollowAsync(Meta.Id, Cts.Token);
+			VmChatToolItem? Card = null;
+			var Deadline = Environment.TickCount64 + 4000;
+			while (Environment.TickCount64 < Deadline) {
+				Card = Vm.Items.OfType<VmChatToolItem>().FirstOrDefault(x => x.ToolCallId == "call-stale-follow");
+				if (Card is { State: EToolState.Failed }) {
+					break;
+				}
+				await Task.Delay(10);
+			}
+			Cts.Cancel();
+			try {
+				await Follow.WaitAsync(TimeSpan.FromSeconds(5));
+			}
+			catch (OperationCanceledException) {
+			}
+
+			T(Card is not null, "Follow 回放後應投影出 ToolCall 卡片");
+			T(Card!.State == EToolState.Failed, $"非執行中會話的未完成工具應對賬成 Failed，實際 {Card.State}");
+			T(!Card.IsRunning, "不得停在執行中");
+			T(Card.HasResult, "對賬後應有中斷說明");
+			return NIL;
+		}
+		finally {
+			Env.Agent.Dispose();
+			Env.Dispose();
+		}
 	}
 
 	public partial async Task<nil> MainVm_Load_SeedsWorkspaceRegistry(obj? O) {

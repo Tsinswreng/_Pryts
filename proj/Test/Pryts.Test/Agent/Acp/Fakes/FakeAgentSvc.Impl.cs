@@ -49,8 +49,9 @@ public partial class FakeAgentSvc {
 		CancelledSessIds.Add(SessId);
 	}
 
-	public partial async IAsyncEnumerable<SessEv> Follow(str SessId, [System.Runtime.CompilerServices.EnumeratorCancellation] CT Ct) {
+	public partial async IAsyncEnumerable<SessEv> Follow(str SessId, [System.Runtime.CompilerServices.EnumeratorCancellation] CT Ct, Action? OnReplayEnd) {
 		// 1: 測試不跟隨會話; 給一個空流讓介面成立。
+		OnReplayEnd?.Invoke();
 		await Task.CompletedTask;
 		yield break;
 	}

@@ -74,4 +74,16 @@ public partial class TestConfigArch : Tester {
 
 	[Doc("測-2：OpenSessionAsync 等模型清單載入完成才返回，且狀態已切到目標會話；同步 OpenSession 仍立即切成。")]
 	public partial Task<nil> VmChat_OpenSessionAsync_AwaitsModels(obj? O);
+
+	[Doc("ChatEvProjector：ToolCall 後收到 ToolResult 應轉 Ok／Failed，不能停 Running。")]
+	public partial Task<nil> ChatProjector_ToolResultsResolveStates(obj? O);
+
+	[Doc("ChatEvProjector：只有 ToolCall、無結果且會話非執行中時，對賬後不得停在 Running。")]
+	public partial Task<nil> ChatProjector_StaleRunningReconciled(obj? O);
+
+	[Doc("回歸：Follow 回放超過 64 條且 ToolResult 落在尾批時，尾批必須在回放界線套用（不能永遠停在 128 條）。")]
+	public partial Task<nil> VmChat_Follow_FlushesReplayTail(obj? O);
+
+	[Doc("回歸：只有 ToolCall、沒有 ToolResult 且會話非執行中，Follow 回放後必須對賬成失敗，不得停在 Running。")]
+	public partial Task<nil> VmChat_Follow_ReconcilesStaleRunning(obj? O);
 }

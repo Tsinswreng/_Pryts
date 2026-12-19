@@ -77,7 +77,7 @@ public partial class FakeAgentSvc : IAgentSvc {
 	[Doc("""
 	#See[{{nameof(IAgentSvc.Follow)}}]
 	""")]
-	public partial IAsyncEnumerable<SessEv> Follow(str SessId, CT Ct);
+	public partial IAsyncEnumerable<SessEv> Follow(str SessId, CT Ct, Action? OnReplayEnd = null);
 
 	[Doc("種子版建立會話；寫進 Store（若有）。")]
 	public partial Task<SessMeta> CreateSessV2(SessMeta Seed, CT Ct);

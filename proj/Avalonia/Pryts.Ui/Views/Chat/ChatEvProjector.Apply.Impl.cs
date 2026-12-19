@@ -99,6 +99,7 @@ public partial class ChatEvProjector {
 						Card.ElapsedMs = Ev.Ts - Card.StartedTs;
 					}
 				} else {
+					AppLog.Warn($"[ChatEvProjector] ToolResult 找不到對應 ToolCall：id={Id} ev={Ev.Id}（將建立孤兒卡片）");
 					// 找不到對應的調用（日誌被截斷或舊格式）：仍然顯示結果。
 					var Orphan = new VmChatToolItem {
 						ToolCallId = Id,
@@ -171,10 +172,31 @@ public partial class ChatEvProjector {
 	}
 
 	partial void ApplyTurnEnd() {
-		// 收掉串流殘留，再折疊本輪過程行。
+		// 收掉串流殘留；一輪已結束，仍未拿到結果的工具只能是中斷，不能永遠顯示執行中。
 		Streaming?.MarkStreamEnded();
 		Streaming = null;
+		MarkRunningToolsInterrupted(CurTurnStartId);
 		FoldTurnProcess();
+	}
+
+	public partial void MarkUnfinishedToolsInterrupted() {
+		MarkRunningToolsInterrupted(null);
+	}
+
+	/// <summary>
+	/// 把執行中的工具卡轉成失敗；TurnId 非 null 時只處理該輪，null 表示整段歷史。
+	/// 只用於「已確認沒有輪在跑」或「TurnEnd 已到」的情況。
+	/// </summary>
+	partial void MarkRunningToolsInterrupted(str? TurnId) {
+		foreach (var Tool in Items.OfType<VmChatToolItem>()) {
+			if (Tool.State != EToolState.Running) {
+				continue;
+			}
+			if (TurnId is not null && Tool.TurnStartId != TurnId) {
+				continue;
+			}
+			Tool.SetResult(Todo.I18n("工具執行被中斷，未取得結果。"), true);
+		}
 	}
 
 	partial void FoldTurnProcess() {

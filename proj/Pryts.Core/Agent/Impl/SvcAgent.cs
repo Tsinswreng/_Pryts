@@ -263,10 +263,13 @@ public partial class SvcAgent : IAgentSvc, IDisposable {
 	那集合的大小等於會話歷史長度，不能長留，故回放結束、把已排隊的重複事件清掉之後就整份丟棄。
 	*殘留窗口*: 一條事件若在「回放讀完」與「清空集合」之間才被廣播，仍可能重複送一次；
 	重複項的 id 相同，消費端按 id 去重即可，且窗口只有一條事件，故不為它引入額外的序號契約。
+	*回放界線*: 流在回放後會繼續等實時事件，永遠不會因回放完成而結束；需要知道界線的消費端
+	（例如 UI 要在界線把不足一批的尾段套完）必須用 {{nameof(OnReplayEnd)}}。
 	""")]
 	public partial IAsyncEnumerable<SessEv> Follow(
 		str SessId,
-		[EnumeratorCancellation] CT Ct
+		[EnumeratorCancellation] CT Ct,
+		Action? OnReplayEnd = null
 	);
 
 	[Doc("收掉本服務擁有的背景工作與在跑的輪次。")]

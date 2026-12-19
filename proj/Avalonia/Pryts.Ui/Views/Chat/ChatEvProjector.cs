@@ -104,6 +104,12 @@ public partial class ChatEvProjector {
 	[Doc("一輪結束後把過程行收起來（「已工作 · N 步」摘要行）。")]
 	partial void FoldTurnProcess();
 
+	[Doc("把所有仍顯示「執行中」的工具卡收成失敗；用於重啟後確認沒有任何輪在跑的回放。")]
+	public partial void MarkUnfinishedToolsInterrupted();
+
+	[Doc("把指定輪（null 為全部）仍顯示「執行中」的工具卡收成失敗；TurnEnd 到時也走這裡。")]
+	partial void MarkRunningToolsInterrupted(str? TurnId);
+
 	[Doc("Todo 事件到達時的回呼；VmChat 用它覆蓋待辦集合（投影器不持有顯示集合）。")]
 	public Action<str?>? TodoArrived { get; set; }
 

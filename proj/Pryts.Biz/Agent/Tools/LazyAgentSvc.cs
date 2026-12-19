@@ -79,7 +79,7 @@ public partial class LazyAgentSvc : IAgentSvc{
 	public partial void Cancel(str SessId);
 
 	[Doc("轉呼叫真正的引擎。")]
-	public partial IAsyncEnumerable<SessEv> Follow(str SessId, CT Ct);
+	public partial IAsyncEnumerable<SessEv> Follow(str SessId, CT Ct, Action? OnReplayEnd = null);
 
 	[Doc("轉呼叫真正的引擎。")]
 	public partial Task<SessMeta> Fork(str SessId, str? FromEvId, CT Ct);

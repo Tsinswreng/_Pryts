@@ -118,6 +118,7 @@ public partial class VmChat {
 		//    工作目錄配置不再掛全局層（審查架-3／功-6）：引擎按本會話 Meta.Cwd
 		//    經 ISessCfgResolver 解析，故不必也不可在這裡改全局配置。
 		StatusText = Todo.I18n("載入歷史…");
+		AppLog.Debug($"[VmChat.OpenSession] sess={SessId} IsTurnRunning={Agent.IsTurnRunning(SessId)}");
 		var Cts = new CancellationTokenSource();
 		FollowCts = Cts;
 		Slash.SessId = SessId;
@@ -137,10 +138,11 @@ public partial class VmChat {
 			// 每條都 Post 的話, 一百條歷史就是一百次「排隊→喚醒→佈局」, 切會話會卡一下;
 			// 成批之後一次回調套完整批, 佈局只跑一次。
 			var Batch = new List<SessEv>(64);
-			await foreach (var Ev in Agent.Follow(SessId, Ct).WithCancellation(Ct)) {
-				Batch.Add(Ev);
-				if (Batch.Count < 64) {
-					continue;
+
+			// 真正把一批事件套到 UI。回放界線和滿批、流結束都會呼叫。
+			void FlushBatch() {
+				if (Batch.Count == 0) {
+					return;
 				}
 				var Chunk = Batch.ToArray();
 				Batch.Clear();
@@ -149,23 +151,39 @@ public partial class VmChat {
 						ApplyEv(One);
 					}
 				});
-				await Task.Yield();
 			}
-			if (Batch.Count > 0) {
-				var Tail = Batch.ToArray();
+
+			// 效-8 的回放後清理與 stale-running 對賬。
+			// Follow 回放完不會結束，故不能等 foreach 結束才做；這兩個動作必須排在尾批套用之後，
+			// 否則尾段的 ToolResult/TurnEnd 還沒進來就被當成未完成、或去重集合先收成小窗。
+			void OnReplayEnd() {
+				FlushBatch();
+				var Running = Agent.IsTurnRunning(SessId);
 				RunOnUi(() => {
-					foreach (var One in Tail) {
-						ApplyEv(One);
+					Projector.CompactSeen();
+					if (!Running) {
+						Projector.MarkUnfinishedToolsInterrupted();
 					}
 				});
 			}
-			// 效-8: 回放完成，去重集合整份丟棄（跟隨長會話不再常駐一份全量 HashSet）。
+
+			await foreach (var Ev in Agent.Follow(SessId, Ct, OnReplayEnd).WithCancellation(Ct)) {
+				Batch.Add(Ev);
+				if (Batch.Count < 64) {
+					continue;
+				}
+				FlushBatch();
+				await Task.Yield();
+			}
+			// 沒有實作回放回呼的流（例如測試假件）仍會在結束時走到這裡；真實 Follow 不會。
+			FlushBatch();
 			Projector.CompactSeen();
 		}
 		catch (OperationCanceledException) {
 			// 切換會話或關閉視圖：正常結束，不改狀態列。
 		}
 		catch (Exception Ex) {
+			AppLog.Error(Ex, $"[VmChat.Follow] 例外 sess={SessId}");
 			RunOnUi(() => ReportErr(Ex.Message));
 		}
 		return NIL;

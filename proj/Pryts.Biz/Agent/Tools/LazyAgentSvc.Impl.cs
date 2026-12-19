@@ -44,8 +44,8 @@ public partial class LazyAgentSvc{
 		Real.Cancel(SessId);
 	}
 
-	public partial IAsyncEnumerable<SessEv> Follow(str SessId, CT Ct){
-		return Real.Follow(SessId, Ct);
+	public partial IAsyncEnumerable<SessEv> Follow(str SessId, CT Ct, Action? OnReplayEnd){
+		return Real.Follow(SessId, Ct, OnReplayEnd);
 	}
 
 	public partial Task<SessMeta> Fork(str SessId, str? FromEvId, CT Ct){

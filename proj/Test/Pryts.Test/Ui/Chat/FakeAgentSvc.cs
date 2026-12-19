@@ -68,7 +68,8 @@ public class FakeAgentSvc : IAgentSvc {
 
 	public async IAsyncEnumerable<SessEv> Follow(
 		str SessId,
-		[System.Runtime.CompilerServices.EnumeratorCancellation] CT Ct
+		[System.Runtime.CompilerServices.EnumeratorCancellation] CT Ct,
+		Action? OnReplayEnd = null
 	) {
 		var Script = FollowBySess.TryGetValue(SessId, out var Scripted) ? Scripted : FollowScript;
 		foreach (var Ev in Script) {
@@ -76,6 +77,7 @@ public class FakeAgentSvc : IAgentSvc {
 			yield return Ev;
 			await Task.Yield();
 		}
+		OnReplayEnd?.Invoke();
 	}
 
 	[Doc("可選的會話存儲；SetCwd 成功時把新目錄寫回中繼資料，讓測試看得到引擎副作用。")]
