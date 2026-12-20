@@ -232,12 +232,18 @@ public partial class TestVmChat {
 		T(Item.ThinkingHeader.Contains(LongLine, StringComparison.Ordinal), "思考預覽不應手動截在 60 字");
 		T(!Item.ThinkingHeader.Contains("▸", StringComparison.Ordinal), "箭頭應由獨立控件顯示");
 
-		// 2: 有思考內容時底部操作列收起（操作改放思考列最左側按鈕），無思考才留底部列。
-		T(!Item.ShowActions, "有思考時底部操作列應收起");
+		// 2: 只有思考、尚無正文時底部操作列收起；一旦有正文，即使有思考也要留就地複製入口。
+		T(!Item.ShowActions, "只有思考、尚無正文時底部操作列應收起");
 		Item.Text = "正文";
-		T(!Item.ShowActions, "即使有正文，有思考時底部操作列仍收起");
+		T(Item.ShowActions, "有正文時即使有思考，底部操作列仍應顯示（正文複製入口不可被藏掉）");
 		var BodyOnly = new VmChatAssistantItem { Text = "只有正文" };
 		T(BodyOnly.ShowActions, "沒有思考的助手正文仍應顯示底部操作列");
+
+		// 2.5: 助手複製來源是原始 Markdown，不是渲染後的純文字。
+		var Raw = new VmChatAssistantItem { Text = "# 原始標題\n\n**粗體**" };
+		T(Raw.CopyContent == Raw.Text, "CopyContent 應保留原始 Markdown");
+		var RawCopyReply = Raw.Actions.FirstOrDefault(x => x.Kind == EChatActionKind.CopyReply);
+		T(RawCopyReply?.CopySource?.Invoke() == Raw.Text, "複製回覆動作應回傳原始 Markdown");
 
 		// 3: 箭頭狀態跟隨展開。
 		T(Item.ThinkingChevron == "▸", "預設收起時箭頭應朝右");

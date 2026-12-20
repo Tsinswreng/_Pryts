@@ -8,6 +8,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
@@ -390,6 +391,7 @@ public partial class ViewChat {
 		};
 		// 沒有正文時不要留一個空行的高度; 只在真的有文字時才佔位。
 		text.IsVisible(Item, x => x.HasBody);
+		AttachAssistantContextMenu(text, Item, RoutingStrategies.Tunnel);
 
 		// 串流游標：只有串流中才出現，提示「還在長」。
 		var mark = new TextBlock {
@@ -423,6 +425,7 @@ public partial class ViewChat {
 		var headerLine = new StackGrid(IsRow: false) { ColumnSpacing = 0 }.Cols("Auto,*");
 		headerLine.Children(MkAssistantActionButton(Item), MkThinkingHeaderButton(Item));
 		headerLine.IsVisible(Item, x => x.HasThinking);
+		AttachAssistantContextMenu(headerLine, Item, RoutingStrategies.Bubble);
 		return headerLine;
 	}
 
@@ -472,8 +475,15 @@ public partial class ViewChat {
 			Margin = new Thickness(0, 2, 0, 2),
 		};
 		body.Text(Item, x => x.Thinking);
-		body.IsVisible(Item, x => x.ShowThinkingBody);
-		return body;
+		// TextBlock 沒有背景時不一定能成為右鍵 hit target；外面包一層透明 Border，
+		// 讓展開後的思考正文也能穩定接到 context menu，且不改變文字排版。
+		var host = new Border {
+			Background = Brushes.Transparent,
+			Child = body,
+		};
+		host.IsVisible(Item, x => x.ShowThinkingBody);
+		AttachAssistantContextMenu(host, Item, RoutingStrategies.Bubble);
+		return host;
 	}
 
 	private partial Control MkAssistantActionButton(VmChatAssistantItem Item) {
@@ -517,6 +527,22 @@ public partial class ViewChat {
 			glyph.Foreground = AppTheme.TextMuted;
 		};
 		return btn;
+	}
+
+	private partial void AttachAssistantContextMenu(Control Target, VmChatAssistantItem Item, RoutingStrategies Strategies) {
+		// 用右鍵 release 統一處理：ContextRequested 在 Markdown 內部不一定冒泡到氣泡層。
+		// Markdown 內的 code block／Link 沒有預設 context menu（實測 presenter 不存在），
+		// 所以右鍵仍直接顯示同一份完整助手選單；左鍵選取、連結與 code block 自身操作不受影響。
+		Target.AddHandler(InputElement.PointerReleasedEvent, (_, e) => {
+			if (e.GetCurrentPoint(Target).Properties.PointerUpdateKind != PointerUpdateKind.RightButtonReleased) {
+				return;
+			}
+			var menu = new MenuFlyout();
+			RebuildAssistantActionMenu(menu, Item);
+			// true: 依 pointer 位置擺放，而不是貼在控件左上方；三個右鍵入口都走同一份選單。
+			menu.ShowAt(Target, true);
+			e.Handled = true;
+		}, Strategies, handledEventsToo: true);
 	}
 
 	private partial void RebuildAssistantActionMenu(MenuFlyout Menu, VmChatAssistantItem Item) {
@@ -610,9 +636,9 @@ public partial class ViewChat {
 			Spacing = 0,
 			Margin = new Thickness(0, 6, 0, 0),
 		};
-		// 編輯模式中整條操作列收起；助手的純思考步驟也收起，不再每步白佔一列。
+		// 編輯模式中整條操作列收起；助手只要有正文就顯示，思考列不再把正文複製入口藏掉。
 		bar.IsVisible(Item, x => x.ShowActions);
-		// 複製來源在點擊當下才讀 Item.CopyContent，串流後到達的正文不會複製到舊快照。
+		// 複製來源在點擊當下才讀 Item.CopyContent；助手是原始 Markdown，不是渲染後純文字。
 		bar.Children(MkFootBtn(Todo.I18n("複製"), () => CopyText(Item.CopyContent)));
 		// 助手沒有「編輯」：它走截斷重發，語義不同；只有用戶訊息能編輯。
 		if (!IsAssistant) {

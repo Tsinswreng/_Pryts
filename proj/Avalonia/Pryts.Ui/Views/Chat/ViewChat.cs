@@ -1,6 +1,7 @@
 namespace Pryts.Ui.Views.Chat;
 
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Pryts.Core.Llm;
 using Pryts.Ui.Infra;
 using Tsinswreng.Avln.Grid;
@@ -170,6 +171,9 @@ public partial class ViewChat : AppViewBase<Vm> {
 
 	[Doc("依助手項當前的動作清單重建飛出選單內容；每次點擊開啟前都呼叫，避免建立時快照過期。")]
 	private partial void RebuildAssistantActionMenu(MenuFlyout Menu, VmChatAssistantItem Item);
+
+	[Doc("在思考標頭、展開的思考正文與助手正文上掛右鍵選單；三處共用同一個完整助手動作選單，並在 pointer 位置彈出。")]
+	private partial void AttachAssistantContextMenu(Control Target, VmChatAssistantItem Item, RoutingStrategies Strategies);
 
 	[Doc("工具卡片：名稱、狀態、可折疊的參數與結果。")]
 	public partial Control MkToolCard(VmChatToolItem Item);

@@ -307,10 +307,10 @@ public partial class VmChatAssistantItem : VmChatItem {
 	[Doc("是否有正文；空正文時不顯示文字方塊，避免留一個空行的高度。")]
 	public partial bool HasBody { get; }
 
-	[Doc("助手有思考內容時，操作收進思考列最左側的按鈕；底部操作列只在沒有思考內容時顯示。")]
-	public override bool ShowActions => ShowDisplay && HasBody && !HasThinking;
+	[Doc("助手有正文時底部操作列就顯示；不再被 HasThinking 藏掉，確保正文複製永遠有就地入口。")]
+	public override bool ShowActions => ShowDisplay && HasBody;
 
-	[Doc("助手的複製來源是當下正文；底部操作列點擊時才讀取最新值。")]
+	[Doc("助手的複製來源是當下正文的原始 Markdown（Text），不是渲染後純文字。")]
 	public override str CopyContent => Text;
 
 	[Doc("助手操作選單的動作明細；由目前思考／正文／用量／時間狀態現算，View 只渲染。")]
