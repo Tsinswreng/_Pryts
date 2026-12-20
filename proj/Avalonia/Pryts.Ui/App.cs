@@ -3,6 +3,7 @@ namespace Pryts.Ui;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media.Imaging;
 using Pryts.Core.Infra;
 using Pryts.Ui.Infra.Shell;
 using Pryts.Ui.Views.Main;
@@ -21,6 +22,15 @@ public partial class App : Application{
 
 	[Doc("應用名稱：視窗標題用它，各入口層不再各寫一份。")]
 	public const str AppName = "Pryts";
+
+	[Doc("應用圖標的 Avalonia 資源 URI；桌面視窗與自繪標題欄共用。")]
+	public const str IconAssetUri = "avares://Pryts.Ui/Assets/Icon.png";
+
+	[Doc("取應用圖標的點陣圖；自繪標題欄等需要 Bitmap 的地方用。")]
+	public static partial Bitmap MkAppBitmap();
+
+	[Doc("取應用圖標的視窗圖標；所有桌面視窗共用同一個快取實例。")]
+	public static partial WindowIcon MkAppWindowIcon();
 
 	[Doc($$"""
 	視窗工廠；由桌面入口層（Windows／Linux）在啟動前注入。

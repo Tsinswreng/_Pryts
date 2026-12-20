@@ -47,8 +47,15 @@ public partial class ViewMain {
 		_BtnExpandSidebar = sideToggle;
 		left.Children(
 			sideToggle,
+			new Image {
+				Source = App.MkAppBitmap(),
+				Width = 20,
+				Height = 20,
+				Stretch = Stretch.Uniform,
+				VerticalAlignment = VAlign.Center,
+			},
 			new TextBlock {
-				Text = "◈ Pryts",
+				Text = "Pryts",
 				FontSize = AppTheme.FontNormal,
 				Foreground = AppTheme.TextPrimary,
 				VerticalAlignment = VAlign.Center,

@@ -14,6 +14,11 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<!-- 應用圖標：桌面視窗與自繪標題欄共用；Browser／Android 的宿主圖標各自在入口專案。 -->
+		<AvaloniaResource Include="Assets\Icon.png" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<!-- 契約層：Di／IMk／Todo／AppLog／ISvcUser 等。 -->
 		<ProjectReference Include="..\..\Pryts.Core\Pryts.Core.csproj" />
 		<!-- 前端專用契約（BaseDir／BaseUrl／AppCfg 的鍵）。 -->

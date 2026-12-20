@@ -4,6 +4,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using LiveMarkdown.Avalonia;
@@ -13,6 +15,19 @@ using System.Diagnostics.CodeAnalysis;
 
 public partial class App{
 
+	static Bitmap? AppBitmap;
+	static WindowIcon? AppWindowIcon;
+
+	public static partial Bitmap MkAppBitmap(){
+		AppBitmap ??= new Bitmap(AssetLoader.Open(new Uri(IconAssetUri)));
+		return AppBitmap;
+	}
+
+	public static partial WindowIcon MkAppWindowIcon(){
+		AppWindowIcon ??= new WindowIcon(AssetLoader.Open(new Uri(IconAssetUri)));
+		return AppWindowIcon;
+	}
+
 	public static partial Window MkMainWindow(){
 		// 根視圖由 Declarative 的 ViewBase 組出來，它本身就是一個 Control，
 		// 故桌面的 Window.Content 與單視圖的 MainView 掛的是同一個東西。
@@ -20,14 +35,18 @@ public partial class App{
 		var Factory = WindowFactory ?? throw new InvalidOperationException(
 			"桌面入口必須注入視窗工廠（App.WindowFactory）；Ui 不自己建立 Window。"
 		);
-		return Factory.MkMain(new ViewMain());
+		var Window = Factory.MkMain(new ViewMain());
+		Window.Icon = MkAppWindowIcon();
+		return Window;
 	}
 
 	public static partial Window MkDialogWindow(Control Content){
 		var Factory = WindowFactory ?? throw new InvalidOperationException(
 			"桌面入口必須注入視窗工廠（App.WindowFactory）；Ui 不自己建立 Window。"
 		);
-		return Factory.MkDialog(Content);
+		var Window = Factory.MkDialog(Content);
+		Window.Icon = MkAppWindowIcon();
+		return Window;
 	}
 
 	[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "LiveMarkdown.Avalonia 由 Directory.Build.props 的 TrimmerRootAssembly 保留；已用 Windows NativeAOT 實測載入其 Styles／Defaults 成功。")]

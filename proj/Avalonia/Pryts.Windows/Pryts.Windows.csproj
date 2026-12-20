@@ -21,6 +21,9 @@
 			 症狀是「雙擊執行檔後卡住、什麼都沒發生」。 -->
 		<ApplicationManifest>app.manifest</ApplicationManifest>
 
+		<!-- 檔案總管／工作列圖標；多尺寸 ICO 由同一份應用 Logo 生成。 -->
+		<ApplicationIcon>Icon.ico</ApplicationIcon>
+
 		<!-- 桌面頭的 NativeAOT（共用 props 預設關閉，這裡明確打開）。 -->
 		<PublishAot>true</PublishAot>
 		<PublishTrimmed>true</PublishTrimmed>
