@@ -69,6 +69,9 @@ public partial class TestConfigArch : Tester {
 	[Doc("/cwd 失敗：不存在目錄報錯、不切換、不登記、不通知。")]
 	public partial Task<nil> Slash_Cwd_Missing_DirRejected(obj? O);
 
+	[Doc("所有可寫用戶資料（config/log/session/workspace/spill/attachments）都落在 Data；語言包仍在 GetBaseDir。")]
+	public partial Task<nil> DataPaths_UserDataUnderData(obj? O);
+
 	[Doc("VmChat 選模型：寫會話 meta 的完整模型引用（供應商/模型id），不寫全域 Model 鍵；載入清單不寫回 meta。")]
 	public partial Task<nil> VmChat_SelectModel_FullRef_NoGlobalWrite(obj? O);
 

@@ -36,6 +36,13 @@ public partial class TestModelsCfg {
 		this.AddTestCase(nameof(Settings_Load_InvalidProviders_ShowsError), Settings_Load_InvalidProviders_ShowsError!);
 		this.AddTestCase(nameof(Settings_Refresh_LoadingState_PreservesDraft), Settings_Refresh_LoadingState_PreservesDraft!);
 		this.AddTestCase(nameof(ProbeProviders_ClassifiesShapes), ProbeProviders_ClassifiesShapes!);
+		this.AddTestCase(nameof(Settings_ProviderDraft_IsolatedValidatedApplied), Settings_ProviderDraft_IsolatedValidatedApplied!);
+		this.AddTestCase(nameof(Settings_ApiKey_WriteOnly_NoPlaintextInConfig), Settings_ApiKey_WriteOnly_NoPlaintextInConfig!);
+		this.AddTestCase(nameof(Settings_DefaultRefs_PickerValidation), Settings_DefaultRefs_PickerValidation!);
+		this.AddTestCase(nameof(Settings_ModelEdit_RenameDeleteAndConfirm), Settings_ModelEdit_RenameDeleteAndConfirm!);
+		this.AddTestCase(nameof(Settings_LegacyApiKey_MigratesAndRemovesPlaintext), Settings_LegacyApiKey_MigratesAndRemovesPlaintext!);
+		this.AddTestCase(nameof(Settings_KeyWithoutStore_DegradesWithFieldError), Settings_KeyWithoutStore_DegradesWithFieldError!);
+		this.AddTestCase(nameof(ModelCatalog_ApiKeyEnv_ResolvesThroughResolver), ModelCatalog_ApiKeyEnv_ResolvesThroughResolver!);
 	}
 
 	[Doc("在臨時儲存區上 Setup 配置門面並預置鍵值。")]
@@ -191,7 +198,7 @@ public partial class TestModelsCfg {
 		var OldParallel = AppCfg.Inst.Get(KeysAppCfg.MaxToolParallel);
 		Vm.ContextWindowText = "abc";
 		Vm.MaxToolParallelText = "xyz";
-		Vm.Model = "new-model";
+		Vm.Model = "deepseek/chat";
 		await Vm.SaveAsync(CancellationToken.None);
 
 		T(Vm.StatusText.Contains("已保存，但："), $"應進部分保存摘要，實際：{Vm.StatusText}");
@@ -199,7 +206,7 @@ public partial class TestModelsCfg {
 		T(Vm.StatusText.Contains("工具並行上限不是整數"), $"應保留工具並行警告，實際：{Vm.StatusText}");
 		T(AppCfg.Inst.Get(KeysAppCfg.ContextWindow) == OldWindow, "不合法的窗口不該寫入");
 		T(AppCfg.Inst.Get(KeysAppCfg.MaxToolParallel) == OldParallel, "不合法的並行上限不該寫入");
-		T(AppCfg.Inst.Get(KeysAppCfg.Model) == "new-model", "其他合法欄位仍應保存");
+		T(AppCfg.Inst.Get(KeysAppCfg.Model) == "deepseek/chat", "其他合法欄位仍應保存");
 		return NIL;
 	}
 

@@ -13,8 +13,7 @@ using Pryts.Ui;
 [Doc($$"""
 Browser 入口層的依賴注入裝配（程序集 `Pryts.Core.Browser` → {nameof(DiBrowser)}）。
 
-*沒有檔案系統*：儲存區註冊 {nameof(NoBaseDirMgr)}（取用時明確拋出），
-免得日後有人在 WASM 上寫檔卻靜默失敗。日誌走主控台——WASM 的 stdout 被導向開發者工具。
+*沒有檔案系統*：本宿主不註冊 IAppPaths、也不接配置檔案源；日誌走主控台——WASM 的 stdout 被導向開發者工具。
 
 *配置也不接檔案源*：雙源是兩份 JSON 檔案，WASM 上沒有可寫的檔案系統，
 故這裡不呼叫 `AppCfg.Inst.Setup(...)`。門面照樣註冊進容器，
@@ -26,8 +25,9 @@ public static class DiBrowser {
 	public static IServiceCollection SetupBrowser(
 		this IServiceCollection z
 	) {
-		// 1: 沒有檔案系統，故用「明確拒絕」的實現。
-		z.AddSingleton<I_GetBaseDir>(NoBaseDirMgr.Inst);
+		// 1: Browser 沒有檔案系統，故不註冊 IAppPaths，也不接配置檔案源。
+		//    服務端基地址由本宿主自己的 BrowserBaseUrl 提供；Ui 只依賴 IServerUrl 契約。
+		z.AddSingleton<IServerUrl>(BrowserBaseUrl.Inst);
 
 		// 2: 配置源不接（見類別說明）：注入一個沒有任何源的內存門面，
 		//    讓 Ui 的 ICfgReader／ICfgAccessor 契約仍可解析（取值全走鍵上默認值）。

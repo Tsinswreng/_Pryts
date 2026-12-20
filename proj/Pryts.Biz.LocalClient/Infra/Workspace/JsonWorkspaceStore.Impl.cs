@@ -9,7 +9,7 @@ using Tsinswreng.CsCore;
 
 // 實現文件：只放 JsonWorkspaceStore 的函數實現，聲明見 JsonWorkspaceStore.cs。
 public partial class JsonWorkspaceStore {
-	public partial JsonWorkspaceStore(I_GetBaseDir BaseDir) {
+	public partial JsonWorkspaceStore(IAppPaths BaseDir) {
 		this.BaseDir = BaseDir;
 	}
 
@@ -84,6 +84,6 @@ public partial class JsonWorkspaceStore {
 	}
 
 	private partial str FilePath() {
-		return System.IO.Path.Combine(BaseDir.GetBaseDir(), FileName);
+		return BaseDir.CombineData(FileName);
 	}
 }

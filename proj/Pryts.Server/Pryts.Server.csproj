@@ -19,18 +19,13 @@
 		<ProjectReference Include="../Pryts.Core/Pryts.Core.csproj" />
 		<!-- 服務端後端：PostgreSQL 數據源、遷移、服務端配置與依賴注入裝配。 -->
 		<ProjectReference Include="../Pryts.Biz.Server/Pryts.Biz.Server.csproj" />
-		<!-- ACP stdio 入口要直接裝配轡的引擎; 協議實作在 Biz。 -->
-		<ProjectReference Include="../Pryts.Biz/Pryts.Biz.csproj" />
-		<!-- 無界面入口是「沒有界面的本地客戶端」, 故裝配與桌面一致。 -->
-		<ProjectReference Include="../Pryts.Biz.LocalClient/Pryts.Biz.LocalClient.csproj" />
-		<ProjectReference Include="../Pryts.Client.Net/Pryts.Client.Net.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<!-- 配置檔要跟著執行檔走：ServerCfg 從 AppContext.BaseDirectory 讀它，
-			 所以只寫 CopyToOutputDirectory（更新既有項目）不夠——Web SDK 的預設 None 項目
-			 不含 .jsonc，這裡以 Update 補上複製行為即可，不必 Remove 再 Add。 -->
-		<None Update="ServerCfg.jsonc" CopyToOutputDirectory="PreserveNewest" />
+		<!-- 配置檔要跟著執行檔走，但放在 Data/ 下（ServerCfg 從 IAppPaths.GetDataDir() 讀它）。
+			 只寫 CopyToOutputDirectory 不夠——Web SDK 的預設 None 項目不含 .jsonc，
+			 這裡以 Update 補上 Link 與複製行為，讓它輸出到執行檔目錄下的 Data/。 -->
+		<None Update="ServerCfg.jsonc" Link="Data/ServerCfg.jsonc" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 
 </Project>

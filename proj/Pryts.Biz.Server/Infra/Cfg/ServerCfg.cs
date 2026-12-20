@@ -1,5 +1,6 @@
 namespace Pryts.Biz.Server.Infra.Cfg;
 
+using Pryts.Core.Infra;
 using Tsinswreng.CsCore;
 using Tsinswreng.CsCfg;
 using Tsinswreng.CsCfg.Json;
@@ -7,7 +8,7 @@ using Tsinswreng.CsCfg.Json;
 [Doc($$"""
 服務端的配置門面。
 
-*單源*：只有 `ServerCfg.jsonc` 一份，落在執行檔目錄。
+*單源*：只有 `ServerCfg.jsonc` 一份，落在用戶資料目錄（`Data/`）。
 服務端的配置由運維改檔案，不經程序寫入，所以沒有可寫源——
 `TrySetNoSave` 與 `RmPathNoSave` 在這一層一律回 false，`Save` 是 no-op。
 
@@ -24,7 +25,7 @@ using Tsinswreng.CsCfg.Json;
 #Eg[
 	```cs
 	// Program 在建立 WebApplication 之前接好
-	ServerCfg.Inst.Setup(AppContext.BaseDirectory);
+	ServerCfg.Inst.Setup(AppPathsServer.Inst);
 
 	var Port = ServerCfg.Inst.Get(KeysServerCfg.Http.Port);
 	```
@@ -35,7 +36,7 @@ public partial class ServerCfg : LayeredCfgAccessor {
 	[Doc("全局唯一實例。由 `Program` 在建容器之前 Setup；設定前取用只會得到空源（全走默認值）。")]
 	public static ServerCfg Inst { get; } = new();
 
-	[Doc("配置檔名；位於執行檔目錄。")]
+	[Doc("配置檔名；位於用戶資料目錄。")]
 	public const str CfgFileName = "ServerCfg.jsonc";
 
 	[Doc("源的技術標識；多源裝配時它就是「由誰接管」的依據。")]
@@ -53,10 +54,10 @@ public partial class ServerCfg : LayeredCfgAccessor {
 
 	[Doc($$"""
 	接上配置源。
-	#Prm[{{nameof(BaseDir)}}][配置檔所在目錄；服務端用執行檔目錄，不用當前工作目錄。]
+	#Prm[{{nameof(AppPaths)}}][應用路徑門面；配置檔放在其用戶資料目錄下。]
 	#Throw[{{nameof(IOException)}}][檔案開不起來時；那屬於部署錯誤，不靜默降級。]
 	""")]
-	public partial void Setup(str BaseDir);
+	public partial void Setup(IAppPaths AppPaths);
 
 	[Doc($$"""
 	組 PostgreSQL 連接串。集中在一處，免得連接串字符串散落各處。

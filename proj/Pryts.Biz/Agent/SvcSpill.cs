@@ -9,23 +9,23 @@ using Tsinswreng.CsCore;
 *為何需要*：工具回給模型的正文有上限，超過就截斷；若沒有把完整內容留在磁碟上，
 那份輸出等於永久丟失。本服務把全文寫進會話目錄的 `spill/` 下，模型再用 `read` 讀回。
 
-*路徑*：`{應用儲存區}/sessions/{會話 id}/spill/{ULID}.txt`。
-只允許 `sessions` 之下，不把整個應用儲存區放行。
+*路徑*：`{Data}/sessions/{會話 id}/spill/{ULID}.txt`。
+只允許 `sessions` 之下，不把整個用戶資料目錄放行。
 
 *失敗不拋*：磁碟滿、權限不足等情況回一個帶可讀原因的結果，由工具層決定怎麼回填。
 """)]
 public partial class SvcSpill {
-	[Doc("應用儲存區根目錄；由容器注入，宿主未註冊時為 null。")]
-	public I_GetBaseDir? BaseDir {get;set;}
+	[Doc("應用路徑門面；由容器注入，宿主未註冊時為 null。")]
+	public IAppPaths? BaseDir {get;set;}
 
-	[Doc("所有會話的根目錄：`{baseDir}/sessions`；沒有根目錄時為空串。")]
+	[Doc("所有會話的根目錄：`{Data}/sessions`；沒有根目錄時為空串。")]
 	public str SessionsRoot {
 		get {
 			try {
-				var Root = BaseDir?.GetBaseDir();
+				var Root = BaseDir?.CombineData("sessions");
 				return str.IsNullOrWhiteSpace(Root)
 					? ""
-					: System.IO.Path.Combine(Root, "sessions");
+					: Root;
 			} catch (Exception) {
 				return "";
 			}
@@ -51,7 +51,7 @@ public partial class SvcSpill {
 	}
 
 	[Doc("構造子；根目錄可為 null，實際落檔時會回可讀錯誤。")]
-	public partial SvcSpill(I_GetBaseDir? BaseDir);
+	public partial SvcSpill(IAppPaths? BaseDir);
 
 	[Doc($$"""
 	把整份內容寫進指定會話的 spill 目錄。

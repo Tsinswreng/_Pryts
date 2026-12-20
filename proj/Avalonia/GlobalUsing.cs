@@ -8,7 +8,6 @@ global using Tsinswreng.CsCore;
 global using Pryts.Core;
 global using Pryts.Client.Infra;
 global using Pryts.Client.Infra.Cfg;
-global using Pryts.Client.Infra.I18n;
 global using Tsinswreng.CsCfg;
 global using Tsinswreng.CsErr;
 

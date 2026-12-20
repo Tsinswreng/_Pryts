@@ -4,6 +4,7 @@ namespace Pryts.Client.Net.Agent;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Microsoft.Extensions.DependencyInjection;
 using Pryts.Client.Infra.Cfg;
 using Pryts.Core;
 using Pryts.Core.Llm;
@@ -149,6 +150,19 @@ public partial class SvcLlmOpenAi{
 	private partial LlmOpenAiCfg ResolveCfg(LlmReq Req){
 		// 1: 解析輸入快照: 供應商配置、默認供應商與兼容層的舊全局鍵一次讀齊。
 		var Ctx = ModelCatalog.Load(Cfg);
+		// 1.5: apiKeyEnv 引用解析：環境變數優先，其次本地憑證儲存（Data/credentials.json）。
+		//      設定頁從不明文讀回秘密；執行期只在這裡按引用取用，舊 apiKey 兼容不變。
+		Ctx.CredentialResolver = Ref => {
+			var Env = Environment.GetEnvironmentVariable(Ref);
+			if (!str.IsNullOrWhiteSpace(Env)) {
+				return Env;
+			}
+			try {
+				return Di.SvcProvider.GetService<ICredentialStore>()?.Get(Ref);
+			} catch (Exception) {
+				return null;
+			}
+		};
 		// 2: 模型引用。請求自己指定了就用請求的(會話級切換),
 		//    否則回全局 Model 鍵的預設模型; 兩者皆空時引用爲空, 走兼容層透傳不了,
 		//    後面的配置校驗會把它擋下來。

@@ -33,4 +33,27 @@ public partial class TestModelsCfg : Tester{
 
 	[Doc("根不是陣列時回空清單。")]
 	public partial Task<nil> Models_NotArray_Empty(obj? O);
+
+	[Doc("供應商草稿隔離、逐欄驗證與套用改名同步默認引用。")]
+	public partial Task<nil> Settings_ProviderDraft_IsolatedValidatedApplied(obj? O);
+
+	[Doc("API 金鑰只寫不讀：秘密進 Data/credentials.json，App.Rw.jsonc 只寫 apiKeyEnv，不含明文。")]
+	public partial Task<nil> Settings_ApiKey_WriteOnly_NoPlaintextInConfig(obj? O);
+
+	[Doc("默認供應商／模型只能指向實際已套用清單；非法引用保存被拒且欄位有錯誤。")]
+	public partial Task<nil> Settings_DefaultRefs_PickerValidation(obj? O);
+
+	[Doc("模型改名／刪除同步默認引用，刪除模型需確認。")]
+	public partial Task<nil> Settings_ModelEdit_RenameDeleteAndConfirm(obj? O);
+
+
+	[Doc("舊配置明文 apiKey 遷移到憑證儲存，保存後只寫 apiKeyEnv 且無明文。")]
+	public partial Task<nil> Settings_LegacyApiKey_MigratesAndRemovesPlaintext(obj? O);
+
+	[Doc("無憑證儲存（Browser 等入口）時仍可操作供應商，但金鑰欄位明確報無法保存。")]
+	public partial Task<nil> Settings_KeyWithoutStore_DegradesWithFieldError(obj? O);
+
+	[Doc("apiKeyEnv 引用經 CredentialResolver 解析；舊明文 apiKey 兼容路徑不受影響。")]
+	public partial Task<nil> ModelCatalog_ApiKeyEnv_ResolvesThroughResolver(obj? O);
+
 }

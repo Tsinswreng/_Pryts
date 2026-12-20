@@ -71,7 +71,7 @@ public partial class TestTools {
 		T(!Out.IsError, $"讀檔不該失敗：{Out.Content}");
 		T(!Out.Content.Contains("[已截斷]"), "不該有截斷提示");
 
-		var SpillDir = System.IO.Path.Combine(Tmp.Path, "sessions", "test-session", "spill");
+		var SpillDir = System.IO.Path.Combine(Tmp.Path, "Data", "sessions", "test-session", "spill");
 		T(
 			!Directory.Exists(SpillDir) || Directory.GetFiles(SpillDir).Length == 0
 			,"未截斷時不該落檔"

@@ -14,7 +14,7 @@ public static partial class DiAgent{
 		// 1: 工具集與背景任務管理器; 引擎要與 job_* 工具共用同一批單例。
 		z.SetupTools();
 
-		// 2: 會話存儲。檔案落在應用儲存區之下, 由 I_GetBaseDir 決定根目錄。
+		// 2: 會話存儲。檔案落在用戶資料目錄（Data）之下, 由 IAppPaths 決定根目錄。
 		z.AddSingleton<ISessionStore, SvcSessionStore>();
 
 		// 3: 提示詞與壓縮。

@@ -80,7 +80,7 @@ public partial class TestUi {
 		T(Store.Metas.Count == 1, $"存儲應有 1 個會話，實際 {Store.Metas.Count}");
 		T(Vm.Sessions.Count == 1, $"清單應有 1 個會話，實際 {Vm.Sessions.Count}");
 		T(!str.IsNullOrWhiteSpace(Vm.SelectedSession?.Id), "應選中新建的會話");
-		T(Agent.LastCwd == "/tmp/base", $"應使用應用儲存區作為工作目錄，實際 {Agent.LastCwd}");
+		T(Agent.LastCwd == "/tmp/base", $"應使用會話指定的工作目錄，實際 {Agent.LastCwd}");
 		T(Agent.LastModel == "deepseek-chat", $"應帶上選中的模型，實際 {Agent.LastModel}");
 		T(Vm.StatusText.Contains("已新建會話"), $"狀態列應說明已新建，實際：{Vm.StatusText}");
 		return NIL;

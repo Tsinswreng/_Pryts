@@ -25,7 +25,7 @@ public static class DiLog {
 			Svc.AddAppLog(MkrLogger.Console(App.AppName));
 
 			// Windows：主控台 ＋ 檔案雙寫
-			Svc.AddAppLog(MkrLogger.ConsoleEtFile(App.AppName));
+			Svc.AddAppLog(MkrLoggerFile.ConsoleEtFile(App.AppName));
 
 			// Android
 			Svc.AddAppLog(new AndroidLogger(App.AppName));

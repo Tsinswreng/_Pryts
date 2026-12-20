@@ -40,8 +40,14 @@
 	<ItemGroup>
 		<!-- 宿主自己裝配本地客戶端後端（配置實現、引擎、工作區持久化）；
 			 Ui 只依賴 Core／Client 契約（審查架-1）。 -->
-		<ProjectReference Include="..\Pryts.Ui\Pryts.Ui.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\Pryts.Core\Pryts.Core.csproj" />
+		<ProjectReference Include="..\..\Pryts.Client\Pryts.Client.csproj" />
+		<ProjectReference Include="..\..\Pryts.Biz\Pryts.Biz.csproj" />
 		<ProjectReference Include="..\..\Pryts.Biz.LocalClient\Pryts.Biz.LocalClient.csproj" />
+		<ProjectReference Include="..\Pryts.Ui\Pryts.Ui.csproj" />
 	</ItemGroup>
 
 	<!-- 構建期生成語言包並複製到輸出目錄（見該檔頂部說明）。 -->

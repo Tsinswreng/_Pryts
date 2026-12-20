@@ -12,12 +12,14 @@ using Tsinswreng.CsCfg.Json;
 
 public partial class AppCfg{
 
-	public partial void Setup(I_GetBaseDir BaseDir, str? RoCfgPath = null){
+	public partial void Setup(IAppPaths AppPaths, str? RoCfgPath = null){
 		// 門面的名字: 事件負載與日誌裡用它標識「這一層」
 		Name = "app";
-		var Dir = BaseDir.GetBaseDir();
+		// 配置是用戶資料，放資料目錄；目錄不存在時先建好，免得第一次存檔失敗。
+		var Dir = AppPaths.GetDataDir();
+		Directory.CreateDirectory(Dir);
 
-		// 1: 出廠那份。路徑由 --cfg 指定；沒指定就用儲存區下的默認檔名。
+		// 1: 出廠那份。路徑由 --cfg 指定；沒指定就用資料目錄下的默認檔名。
 		//    顯式指定的檔案不存在視為部署錯誤：路徑打錯不該靜默變成空配置。
 		var Explicit = !str.IsNullOrWhiteSpace(RoCfgPath);
 		var RoPath = Explicit
@@ -31,7 +33,7 @@ public partial class AppCfg{
 		RoCfgPath = Ro.Path;
 
 		// 2: 日常那份。位置由出廠配置的引導鍵決定, 所以必須先讀過出廠那份。
-		//    相對路徑以應用儲存區為基準；絕對路徑照用。
+		//    相對路徑以用戶資料目錄為基準；絕對路徑照用。
 		var RwRaw = Ro.Get(KeysAppCfg.RwCfgPath);
 		if(str.IsNullOrWhiteSpace(RwRaw)){
 			throw new InvalidOperationException(

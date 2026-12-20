@@ -10,7 +10,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="../Pryts.Core/Pryts.Core.csproj" />
-		<ProjectReference Include="../Pryts.Client.Net/Pryts.Client.Net.csproj" />
+		<ProjectReference Include="../Pryts.Client/Pryts.Client.csproj" />
 	</ItemGroup>
 
 </Project>

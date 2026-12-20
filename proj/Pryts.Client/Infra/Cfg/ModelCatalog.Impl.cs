@@ -161,7 +161,7 @@ public static partial class ModelCatalog{
 				return null;
 			}
 			var Hit = Host.Models.FirstOrDefault(M => M.Id == Id);
-			return Hit is null ? null : MkResolved(Host, Hit, Ctx.GlobalContextWindow);
+			return Hit is null ? null : MkResolved(Host, Hit, Ctx.GlobalContextWindow, Ctx.CredentialResolver);
 		}
 
 		// 2: 純模型 id: 跨供應商收集命中。
@@ -174,13 +174,13 @@ public static partial class ModelCatalog{
 			}
 		}
 		if(Hits.Count == 1){
-			return MkResolved(Hits[0].P, Hits[0].M, Ctx.GlobalContextWindow);
+			return MkResolved(Hits[0].P, Hits[0].M, Ctx.GlobalContextWindow, Ctx.CredentialResolver);
 		}
 		if(Hits.Count > 1){
 			// 2.1: 多處命中: 默認供應商優先(它得真的含有該模型), 否則第一個命中。
 			var ByDefault = Hits.FirstOrDefault(H => H.P.Name == Ctx.DefaultProvider);
 			var Pick = ByDefault.P is null ? Hits[0] : ByDefault;
-			return MkResolved(Pick.P, Pick.M, Ctx.GlobalContextWindow);
+			return MkResolved(Pick.P, Pick.M, Ctx.GlobalContextWindow, Ctx.CredentialResolver);
 		}
 
 		// 3: 零命中: 掛在默認供應商名下原樣透傳——兼容「直接填供應商模型名」的舊用法,
@@ -189,7 +189,7 @@ public static partial class ModelCatalog{
 		return MkResolved(Fallback, new ModelEntry{
 			Id = ModelRef,
 			Provider = Fallback.Name,
-		}, Ctx.GlobalContextWindow);
+		}, Ctx.GlobalContextWindow, Ctx.CredentialResolver);
 	}
 
 	[Doc("""
@@ -239,15 +239,21 @@ public static partial class ModelCatalog{
 	}
 
 	[Doc("湊一次解析結果: 窗口走三級回退(條目→供應商→全局鍵), 金鑰允許空(本地網關)。")]
-	static ResolvedModel MkResolved(ProviderProfile Host, ModelEntry Entry, i64 GlobalWindow){
+	static ResolvedModel MkResolved(ProviderProfile Host, ModelEntry Entry, i64 GlobalWindow, Func<str, str?>? CredentialResolver){
 		var Window = Entry.ContextWindow > 0 ? Entry.ContextWindow
 			: Host.DefaultContextWindow > 0 ? Host.DefaultContextWindow
 			: GlobalWindow;
+		// apiKeyEnv 的引用優先：環境變數或本地憑證儲存由 resolver 決定；
+		// 舊明的 apiKey 只作兼容讀取，不會由設定頁再寫出。
+		var Key = Host.ApiKey;
+		if(!str.IsNullOrWhiteSpace(Host.ApiKeyEnv) && CredentialResolver is not null){
+			Key = CredentialResolver(Host.ApiKeyEnv) ?? "";
+		}
 		return new ResolvedModel{
 			Id = Entry.Id,
 			Provider = Host.Name,
 			BaseUrl = Host.BaseUrl.TrimEnd('/'),
-			ApiKey = Host.ApiKey,
+			ApiKey = Key,
 			ContextWindow = Window,
 			Entry = Entry,
 		};
@@ -272,6 +278,7 @@ public static partial class ModelCatalog{
 			Name = Name,
 			BaseUrl = BaseUrl,
 			ApiKey = ReadStr(Elem, "apiKey") ?? "",
+			ApiKeyEnv = ReadStr(Elem, "apiKeyEnv") ?? "",
 			DisplayName = ReadStr(Elem, "displayName") ?? "",
 			DefaultContextWindow = ReadI64(Elem, "defaultContextWindow") ?? 0,
 		};

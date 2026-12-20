@@ -1,5 +1,6 @@
 namespace Pryts.Client.Infra.Cfg;
 
+using Pryts.Core.Infra;
 using Tsinswreng.CsCore;
 using Tsinswreng.CsKeyNode;
 
@@ -28,7 +29,7 @@ public class KeysAppCfg : KeysDeclBase<KeysAppCfg>, IStaticKeysDecl {
 	public static KeyNode<str> Lang = Mk(null, [nameof(Lang)], "zh-Hant");
 
 	[Doc("""
-	引導鍵：GUI 保存的那份配置檔的路徑。相對路徑以應用儲存區為基準，絕對路徑照用。
+	引導鍵：GUI 保存的那份配置檔的路徑。相對路徑以用戶資料目錄（Data）為基準，絕對路徑照用。
 	檔案內容是 JSONC，允許 `//` 註釋。
 	它可以被開發者那份出廠配置改寫，所以實際位置要在讀過出廠配置之後才決定。
 
@@ -70,7 +71,7 @@ public class KeysAppCfg : KeysDeclBase<KeysAppCfg>, IStaticKeysDecl {
 	```
 	"deepseek": {
 	  "baseUrl": "https://api.deepseek.com",
-	  "apiKey": "sk-…",
+	  "apiKeyEnv": "DEEPSEEK_API_KEY",
 	  "displayName": "DeepSeek",
 	  "defaultContextWindow": 128000,
 	  "models": [
@@ -93,8 +94,10 @@ public class KeysAppCfg : KeysDeclBase<KeysAppCfg>, IStaticKeysDecl {
 	(讀舊全局 {{nameof(ApiBaseUrl)}}／{{nameof(ApiKey)}}／{{nameof(Models)}} 三鍵),
 	現有配置零改動照常工作。
 
-	*金鑰存放*: 直存值, 與日常配置檔的 {{nameof(ApiKey)}} 同一存放法;
-	日後若要環境變數引用語義, 再加前綴約定(如 `env:NAME`), 現在不預做。
+	*金鑰存放*: 每個供應商只記 {{nameof(ProviderProfile.ApiKeyEnv)}} 引用名（例如
+	`DEEPSEEK_API_KEY`）；秘密存於本地憑證儲存（{{nameof(IAppPaths.GetDataDir)}} 下的
+	`credentials.json`）或同名環境變數，不寫入日常配置檔。舊版明文 `apiKey` 仍可讀取兼容；
+	設定頁載入時把它遷移到憑證儲存，保存時改寫為 `apiKeyEnv` 引用並清除明文。
 	""")]
 	public static KeyNode<str> Providers = Mk(null, [nameof(Providers)], "");
 
@@ -140,7 +143,7 @@ public class KeysAppCfg : KeysDeclBase<KeysAppCfg>, IStaticKeysDecl {
 	[Doc("上下文壓縮的觸發閾值, 以估算 token 計。")]
 	public static KeyNode<i32> CompactThreshold = Mk(null, [nameof(CompactThreshold)], 60000);
 
-	[Doc("工作目錄; 空串表示新建會話時由使用者用資料夾選擇器挑選（不再回退應用儲存區或進程目錄）。")]
+	[Doc("工作目錄; 空串表示新建會話時由使用者用資料夾選擇器挑選（不再回退用戶資料目錄或進程目錄）。")]
 	public static KeyNode<str> Cwd = Mk(null, [nameof(Cwd)], "");
 
 	[Doc("""

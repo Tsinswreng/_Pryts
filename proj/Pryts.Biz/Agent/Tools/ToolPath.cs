@@ -40,9 +40,9 @@ public static partial class ToolPath {
 	[Doc($$"""
 	同上，但額外允許「會話 spill 目錄」這個第二根。
 
-	*為何需要第二根*：工具輸出溢出時，全文落在 `{baseDir}/sessions/{sessId}/spill/`；
+	*為何需要第二根*：工具輸出溢出時，全文落在 `{Data}/sessions/{sessId}/spill/`；
 	模型要能用 `read` 讀回，就不能被工作目錄圍籬擋住。
-	只放行 `sessions`，不是整個應用儲存區。
+	只放行 `sessions`，不是整個用戶資料目錄。
 
 	#Prm[{{nameof(Path)}}][原始路徑。]
 	#Prm[{{nameof(Cwd)}}][會話工作目錄。]

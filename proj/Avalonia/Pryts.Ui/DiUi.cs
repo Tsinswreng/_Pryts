@@ -1,7 +1,5 @@
 namespace Pryts.Ui;
 
-using Pryts.Client.Infra;
-using Pryts.Client.Infra.Cfg;
 using Pryts.Client.Net;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -39,17 +37,7 @@ public static class DiUi {
 		// 1: 共享層（I18n、型別元資料）。
 		z.SetupCore();
 
-		// 2: 服務端位址。默認本機；配置裡寫了就聽配置——
-		//    移動端連不到 localhost，這一項一定要能被配置覆寫。
-		//    經容器延遲取 ICfgReader：配置契約由宿主註冊，Ui 不認識具體 AppCfg。
-		z.AddSingleton<I_GetBaseUrl>(Sp => {
-			var Config = Sp.GetService<ICfgReader>();
-			var BaseUrl = Config?.Get(KeysAppCfg.ServerBaseUrl) ?? "";
-			if (!str.IsNullOrWhiteSpace(BaseUrl)) {
-				DfltBaseUrl.Inst._BaseUrl = BaseUrl;
-			}
-			return DfltBaseUrl.Inst;
-		});
+		// 2: 服務端位址（IServerUrl）由本地客戶端或 Browser 宿主註冊；Ui 只依賴契約。
 
 		// 3: 會話狀態與 HTTP 門面：必須單例，否則換頁就丟登錄。
 		z.AddSingleton<UserSession>();
@@ -61,7 +49,18 @@ public static class DiUi {
 		//    VmMain/VmChat 註冊爲瞬時: 每次建立視圖一份, 避免上一頁的輸入殘留到下一頁。
 		z.AddTransient<Pryts.Ui.Views.Main.VmMain>();
 		z.AddTransient<Pryts.Ui.Views.Chat.VmChat>();
-		z.AddTransient<Pryts.Ui.Views.Settings.VmSettings>();
+		//    憑證儲存只存在於有 SetupLocalClient 的宿主；Browser 沒有該服務時降級為 null，
+		//    VmSettings 仍可開啟（金鑰欄位會標示無法保存），不讓設定頁 DI 失敗。
+		z.AddTransient<Pryts.Ui.Views.Settings.VmSettings>(Sp => {
+			var Cfg = Sp.GetService<ILayeredCfgAccessor>();
+			if (Cfg is null) {
+				return Pryts.Ui.Views.Settings.VmSettings.Mk();
+			}
+			return new Pryts.Ui.Views.Settings.VmSettings(
+				Cfg
+				,Sp.GetService<Pryts.Client.Infra.Cfg.ICredentialStore>()
+			);
+		});
 		// 會話清單 Vm 沒有依賴注入構造器（它只接主窗體推來的集合與工作區服務）；用工廠補上服務。
 		z.AddTransient<Pryts.Ui.Views.SessionList.VmSessionList>(Sp => {
 			var Vm = Pryts.Ui.Views.SessionList.VmSessionList.Mk();

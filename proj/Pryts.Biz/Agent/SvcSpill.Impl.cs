@@ -5,7 +5,7 @@ using Pryts.Core.Infra;
 
 // 實現文件：只放 SvcSpill 的函數實現，聲明見 SvcSpill.cs。
 public partial class SvcSpill {
-	public partial SvcSpill(I_GetBaseDir? BaseDir) {
+	public partial SvcSpill(IAppPaths? BaseDir) {
 		this.BaseDir = BaseDir;
 	}
 

@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Tsinswreng.CsCfg;
 using Tsinswreng.CsCore;
+using Pryts.Core.Infra;
 using Pryts.Core.Infra.Log;
 using Pryts.Biz.Server.Db.Migrations;
 using Pryts.Biz.Server.Infra.Cfg;
@@ -48,12 +49,13 @@ public static class Program {
 
 		// 2: 配置門面先接上，之後 ServerDb 才能讀 Pg 鍵。
 		//    必須早於建 Builder：Kestrel 的監聽端口就是從配置讀的。
-		//    用執行檔目錄而不是當前工作目錄——從服務管理器或捷徑啓動時，工作目錄可以是任何地方。
-		ServerCfg.Inst.Setup(AppContext.BaseDirectory);
+		//    配置檔放執行檔旁的 Data/；從服務管理器或捷徑啓動時，工作目錄可以是任何地方。
+		ServerCfg.Inst.Setup(AppPathsServer.Inst);
 
 		// 3: 不把命令列參數交給 ASP.NET 的配置系統：本服務端不用 IConfiguration，
 		//    `--migrate` 由下面的 Args 自己判斷。傳空集合是刻意的，避免出現「兩套配置」的錯覺。
 		var Builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [] });
+		Builder.Services.AddSingleton<IAppPaths>(AppPathsServer.Inst);
 
 		Builder.WebHost.UseKestrel(o => {
 			o.ListenAnyIP(ServerCfg.Inst.Get(KeysServerCfg.Http.Port));

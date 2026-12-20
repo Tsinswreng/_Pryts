@@ -11,7 +11,7 @@ using Tsinswreng.CsI18n;
 
 *語言包從哪來，本類不知道*：{{nameof(Setup)}} 收一個 {{nameof(ILangPackSrc)}}，
 是目錄、是 APK 資源、還是同源 HTTP，全由宿主決定。
-因此本類不碰檔案系統、不碰 I_GetBaseDir，也不拼任何路徑——
+因此本類不碰檔案系統、不碰 IAppPaths，也不拼任何路徑——
 先前那版把「應用儲存區下的 Languages 目錄」寫進本類，等於把一個實現細節升成契約，
 Browser 沒有檔案系統就當場讀不到。宿主各給一個來源，這個問題就不再存在。
 

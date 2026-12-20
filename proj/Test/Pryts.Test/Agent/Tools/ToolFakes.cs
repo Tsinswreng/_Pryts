@@ -231,12 +231,16 @@ public sealed class FakeUserAsk : IUserAsk {
 
 
 [Doc("測試用的應用儲存區根目錄；直接回傳指定路徑。")]
-public sealed class FakeBaseDir : I_GetBaseDir {
+public sealed class FakeBaseDir : IAppPaths {
 	[Doc("要回傳的根目錄。")]
 	public str Path {get;set;} = "";
 
 	public str GetBaseDir() {
 		return Path;
+	}
+
+	public str GetDataDir() {
+		return System.IO.Path.Combine(Path, IAppPathsExtn.DataDirName);
 	}
 }
 

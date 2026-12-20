@@ -1,4 +1,4 @@
-namespace Pryts.Client.Infra.I18n;
+namespace Pryts.Biz.LocalClient.Infra.I18n;
 
 using Pryts.Core.Infra;
 using Pryts.Core.Infra.I18n;
@@ -7,40 +7,41 @@ using Tsinswreng.CsCore;
 using Tsinswreng.CsI18n;
 
 [Doc($$"""
-從「應用儲存區下的一個目錄」讀語言包。
+從「程式根目錄下的一個目錄」讀語言包。
 
-*目錄長什麼樣*：`<儲存區>/Languages/<語言代碼>.json`，每種語言一個檔，
+*目錄長什麼樣*：`<程式根目錄>/Languages/<語言代碼>.json`，每種語言一個檔，
 檔名去副檔名就是語言代碼。檔案的內容是扁平的「鍵 → 模板」或嵌套 JSON 都行，
 由 {{nameof(I18nJson.LoadFile)}} 負責攤平。
 
-*為何不把目錄寫死在這裡*：子目錄名與副檔名都是屬性，宿主可以改。
+*語言包是程式資源，不放用戶資料目錄*：子目錄名與副檔名都是屬性，宿主可以改。
 桌面是 exe 旁邊的 `Languages`，Android 是外部私有目錄下的 `Languages`，
-兩者共用本實現，差別只在傳進來的 {{nameof(I_GetBaseDir)}}。
+兩者共用本實現，差別只在傳進來的 {{nameof(IAppPaths)}}；路徑走
+{{nameof(IAppPathsExtn.CombineBase)}}，不是用戶資料目錄。
 
 *檔案系統的邊界只有這一層*：業務層的 {{nameof(AppI18n)}} 只認識 {{nameof(ILangPackSrc)}}，
 所以 Browser 這種沒有檔案系統的宿主換一個實現即可，不必改業務代碼。
 """)]
 public class DirLangPackSrc : ILangPackSrc {
-	[Doc("取儲存區根目錄；目錄版的來源靠它拼出語言包位置。")]
-	public I_GetBaseDir BaseDir { get; set; }
+	[Doc("取程式根目錄；目錄版的來源靠它拼出語言包位置。")]
+	public IAppPaths AppPaths { get; set; }
 
-	[Doc("語言包子目錄名，相對儲存區根目錄。")]
+	[Doc("語言包子目錄名，相對程式根目錄。")]
 	public str SubDir { get; set; } = "Languages";
 
 	[Doc("語言包副檔名；檔名去掉它就是語言代碼。")]
 	public str Ext { get; set; } = ".json";
 
 	[Doc($$"""
-	#Prm[{{nameof(BaseDir)}}][儲存區根目錄。]
+	#Prm[{{nameof(AppPaths)}}][程式根目錄的門面。]
 	""")]
-	public DirLangPackSrc(I_GetBaseDir BaseDir) {
-		this.BaseDir = BaseDir;
+	public DirLangPackSrc(IAppPaths AppPaths) {
+		this.AppPaths = AppPaths;
 	}
 
 	[Doc("語言包目錄的絕對路徑；供日誌與診斷顯示。")]
 	public str Dir {
 		get {
-			return BaseDir.Combine(SubDir);
+			return AppPaths.CombineBase(SubDir);
 		}
 	}
 

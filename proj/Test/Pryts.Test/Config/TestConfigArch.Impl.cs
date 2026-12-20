@@ -1,6 +1,10 @@
 namespace Pryts.Test.Config;
 
+using Pryts.Biz.Agent;
+using Pryts.Biz.Agent.Session;
+using Pryts.Biz.Infra.Log;
 using Pryts.Biz.LocalClient.Infra.Cfg;
+using Pryts.Biz.LocalClient.Infra.I18n;
 using Pryts.Biz.LocalClient.Infra.Workspace;
 using Pryts.Client.Infra.Cfg;
 using Pryts.Client.Infra.Workspace;
@@ -13,6 +17,7 @@ using Pryts.Test.Agent.Engine;
 using Pryts.Test.Ui.Chat;
 using Pryts.Ui.Views.Chat;
 using Pryts.Ui.Views.Main;
+using Microsoft.Extensions.Logging;
 using Tsinswreng.CsCfg;
 using Tsinswreng.CsKeyNode;
 using Tsinswreng.CsTreeTest;
@@ -41,6 +46,7 @@ public partial class TestConfigArch {
 		this.AddTestCase(nameof(Agent_SetCwd_ValidatesAndResolves), Agent_SetCwd_ValidatesAndResolves!);
 		this.AddTestCase(nameof(Slash_Cwd_SwitchesRegistersAndNotifies), Slash_Cwd_SwitchesRegistersAndNotifies!);
 		this.AddTestCase(nameof(Slash_Cwd_Missing_DirRejected), Slash_Cwd_Missing_DirRejected!);
+		this.AddTestCase(nameof(DataPaths_UserDataUnderData), DataPaths_UserDataUnderData!);
 		this.AddTestCase(nameof(VmChat_SelectModel_FullRef_NoGlobalWrite), VmChat_SelectModel_FullRef_NoGlobalWrite!);
 		this.AddTestCase(nameof(VmChat_OpenSessionAsync_AwaitsModels), VmChat_OpenSessionAsync_AwaitsModels!);
 		this.AddTestCase(nameof(ChatProjector_ToolResultsResolveStates), ChatProjector_ToolResultsResolveStates!);
@@ -690,6 +696,64 @@ public partial class TestConfigArch {
 		return NIL;
 	}
 
+	public partial async Task<nil> DataPaths_UserDataUnderData(obj? O) {
+		var T = Assert.IsTrue;
+		var Root = MkTmpDir();
+		try {
+			var Paths = new FakeBaseDir { Dir = Root };
+			var Data = Paths.GetDataDir();
+			T(CwdPath.SameDir(Data, Path.Combine(Root, IAppPathsExtn.DataDirName)), $"Data 應在根目錄下的 Data：{Data}");
+
+			// 1: 語言包是程式資源，仍在 GetBaseDir/Languages，不在 Data。
+			var Lang = new DirLangPackSrc(Paths);
+			T(CwdPath.SameDir(Lang.Dir, Path.Combine(Root, "Languages")), $"語言包應在 GetBaseDir/Languages，實際 {Lang.Dir}");
+
+			// 2: AppCfg 的 App.Rw.jsonc 在 Data。
+			var Cfg = new AppCfg();
+			Cfg.Setup(Paths);
+			Cfg.SetNoSave(KeysAppCfg.Model, "data-model");
+			await Cfg.Save(CT.None);
+			var RwPath = Path.Combine(Data, "App.Rw.jsonc");
+			T(File.Exists(RwPath), $"App.Rw.jsonc 應在 Data 下：{RwPath}");
+			T(CwdPath.SameDir(Cfg.RwCfgPath, RwPath), $"RwCfgPath 應指向 Data：{Cfg.RwCfgPath}");
+			T(!File.Exists(Path.Combine(Root, "App.Rw.jsonc")), "配置不應寫回 GetBaseDir");
+
+			// 3: 檔案日誌在 Data/logs。
+			var Log = new FileLogger { FileName = "probe.log", AppPaths = Paths };
+			Log.Log(LogLevel.Information, new EventId(1), "probe", null, static (S, _) => S ?? "");
+			T(File.Exists(Path.Combine(Data, "logs", "probe.log")), "日誌應寫到 Data/logs");
+
+			// 4: 會話、附件、spill 都在 Data/sessions。
+			var Store = new SvcSessionStore(Paths);
+			var Meta = await Store.Create(new SessMeta { Cwd = Root, Title = "data" }, CT.None);
+			await Store.Append(Meta.Id, SessEvMk.UserMsg("hi"), CT.None);
+			var SessDir = Path.Combine(Data, "sessions", Meta.Id);
+			T(File.Exists(Path.Combine(SessDir, "session.jsonl")), "session.jsonl 應在 Data/sessions");
+			T(File.Exists(Path.Combine(SessDir, "meta.json")), "meta.json 應在 Data/sessions");
+			var Refs = await Store.AppendAttachments(Meta.Id, [
+				new ImgIn { MediaType = "text/plain", Base64 = "aGVsbG8=" },
+			], CT.None);
+			var AttPath = Path.Combine(SessDir, Refs[0].RelPath.Replace('/', Path.DirectorySeparatorChar));
+			T(File.Exists(AttPath), $"附件應在 Data/sessions 下：{AttPath}");
+
+			var Spill = new SvcSpill(Paths);
+			var R = await Spill.SpillAsync(Meta.Id, "spill-data", CT.None);
+			T(R.Ok && File.Exists(R.Path), $"spill 應成功落檔：{R.Error}");
+			T(R.Path.StartsWith(Data, StringComparison.OrdinalIgnoreCase), $"spill 應在 Data 下：{R.Path}");
+
+			// 5: workspaces.json 在 Data。
+			var WsStore = new JsonWorkspaceStore(Paths);
+			WsStore.Save([new Workspace { Path = Root, RegisteredAt = 1 }]);
+			T(File.Exists(Path.Combine(Data, "workspaces.json")), "workspaces.json 應在 Data 下");
+			T(!File.Exists(Path.Combine(Root, "workspaces.json")), "workspaces.json 不應寫回 GetBaseDir");
+			T(WsStore.Exists(), "Data 下的註冊表應可被 Exists 找到");
+			return NIL;
+		}
+		finally {
+			TryDelete(Root);
+		}
+	}
+
 	public partial async Task<nil> ChatProjector_ToolResultsResolveStates(obj? O) {
 		var T = Assert.IsTrue;
 		var P = new ChatEvProjector();
@@ -857,12 +921,16 @@ public partial class TestConfigArch {
 }
 
 [Doc("測試用的臨時應用儲存區根目錄。")]
-public sealed class FakeBaseDir : I_GetBaseDir {
+public sealed class FakeBaseDir : IAppPaths {
 	[Doc("根目錄路徑。")]
 	public str Dir { get; set; } = "";
 
 	public str GetBaseDir() {
 		return Dir;
+	}
+
+	public str GetDataDir() {
+		return Path.Combine(Dir, IAppPathsExtn.DataDirName);
 	}
 }
 

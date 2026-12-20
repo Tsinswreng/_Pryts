@@ -16,6 +16,8 @@
 			 （本地已改名 U128IdExtn，一旦同時出現就在建 TestNode 時拋 TypeLoadException）；
 			 0.2.0-alpha 已經沒有那個依賴，這條限制隨之解除。 -->
 		<ProjectReference Include="../../Pryts.Core/Pryts.Core.csproj" />
+		<!-- 測試直接用配置/工作區等本地客戶端實現；不靠 Headless 傳遞。 -->
+		<ProjectReference Include="../../Pryts.Biz.LocalClient/Pryts.Biz.LocalClient.csproj" />
 		<!-- 工具與模型接入的測試要用到實作層。 -->
 		<ProjectReference Include="../../Pryts.Biz/Pryts.Biz.csproj" />
 		<ProjectReference Include="../../Pryts.Client.Net/Pryts.Client.Net.csproj" />

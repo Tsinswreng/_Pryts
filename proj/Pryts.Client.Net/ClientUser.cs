@@ -39,12 +39,12 @@ public interface IHttpCaller {
 
 public class HttpCaller : IHttpCaller {
 	[Doc("服務端基地址。預設指向本機服務端；換部署時只改這裡。")]
-	public I_GetBaseUrl BaseUrl { get; set; }
+	public IServerUrl BaseUrl { get; set; }
 
 	[Doc("整個應用共用的 HttpClient。HttpClient 是設計成可重用的，每次 new 會耗盡通訊埠。")]
 	readonly HttpClient Http;
 
-	public HttpCaller(I_GetBaseUrl BaseUrl) {
+	public HttpCaller(IServerUrl BaseUrl) {
 		this.BaseUrl = BaseUrl;
 		Http = new HttpClient();
 	}

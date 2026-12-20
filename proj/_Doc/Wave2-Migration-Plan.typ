@@ -1,3 +1,5 @@
+// 歷史文件：此稿寫於 IAppPaths/Data 改造之前，內文保留當時的 AppCfg 位置與 I_GetBaseDir/AppDirBaseDirMgr 等舊名作為決策紀錄；
+// 實際落地方案已由 22e2c93／dbfed78 等提交取代，請勿按此稿再遷移。
 // 第二波遷移方案: AppCfg 下沉 Pryts.Client ＋ 前端 props 引用下移 ＋ Domains/User 全鏈清空。
 // 作者: fixer-cfg。狀態: 方案稿, 待 lead 排程。
 

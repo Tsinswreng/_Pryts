@@ -13,7 +13,7 @@ public static partial class DiTools {
 		z.AddSingleton<SvcJobs>();
 
 		// 1.5: 輸出溢出落檔服務；四個會截斷輸出的工具共用。
-		z.AddSingleton<SvcSpill>(Sp => new SvcSpill(Sp.GetService<Pryts.Core.Infra.I_GetBaseDir>()));
+		z.AddSingleton<SvcSpill>(Sp => new SvcSpill(Sp.GetService<Pryts.Core.Infra.IAppPaths>()));
 
 		// 2: 工具本身無狀態（除了注入的管理器），全部單例。
 		z.AddSingleton<ITool>(Sp => new ReadFileTool { Spill = Sp.GetService<SvcSpill>() });

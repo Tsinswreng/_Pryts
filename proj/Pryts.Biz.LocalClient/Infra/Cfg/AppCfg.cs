@@ -13,7 +13,7 @@ using Tsinswreng.CsCfg.Json;
 
 *雙源*: 兩份配置檔疊在一起, 只讀那份在前——
 
-1. 出廠那份: 由啟動參數 `--cfg <路徑>` 指定; 沒給時用應用儲存區下的 `App.jsonc`。
+1. 出廠那份: 由啟動參數 `--cfg <路徑>` 指定; 沒給時用用戶資料目錄（`Data/`）下的 `App.jsonc`。
    開發者手寫, 只讀。內容是 JSONC，即允許 `//` 註釋與尾隨逗號。可以不存在, 不存在就是空源。
 2. 日常那份: GUI 保存的那份, 唯一可寫源。位置由出廠配置的引導鍵決定。
 
@@ -34,7 +34,7 @@ CsCfg.Json 的讀者本身已開啟 `JsonCommentHandling.Skip` 與尾隨逗號,
 #Eg[
 	```cs
 	// 宿主在建立容器之前接好; 之後任何地方都能用
-	AppCfg.Inst.Setup(AppDirBaseDirMgr.Inst);
+	AppCfg.Inst.Setup(AppPathsDirBase.Inst);
 
 	var Lang = AppCfg.Inst.Get(KeysAppCfg.Lang);
 	AppCfg.Inst.SetNoSave(KeysAppCfg.Lang, "en");
@@ -47,7 +47,7 @@ public partial class AppCfg : LayeredCfgAccessor{
 	[Doc("全局唯一實例。宿主的 `DiXxx` 在建容器之前呼叫 Setup，之後人人取這一個。")]
 	public static AppCfg Inst { get; } = new();
 
-	[Doc("開發者手寫的出廠配置檔名，位於應用儲存區下。可以不存在。內容是 JSONC。")]
+	[Doc("開發者手寫的出廠配置檔名，位於用戶資料目錄（`Data/`）下。可以不存在。內容是 JSONC。")]
 	public const str RoCfgFileName = "App.jsonc";
 
 	[Doc("出廠那份源的技術標識; 設定頁據此顯示「這一項由誰提供」。")]
@@ -91,7 +91,7 @@ public partial class AppCfg : LayeredCfgAccessor{
 	public str WsCfgPath { get; private set; } = "";
 
 	[Doc($$"""
-	按應用儲存區接上兩個源並疊起來。宿主各呼叫一次，必須早於任何取配置的地方。
+	按用戶資料目錄（`Data/`）接上兩個源並疊起來。宿主各呼叫一次，必須早於任何取配置的地方。
 
 	日常配置檔的位置由引導鍵 {{nameof(KeysAppCfg.RwCfgPath)}} 決定, 它的默認值就是默認檔名;
 	出廠檔裡寫了這個鍵就以出廠檔為準。這也是「出廠優先」在這裡唯一的必要理由——
@@ -99,12 +99,12 @@ public partial class AppCfg : LayeredCfgAccessor{
 
 	*重跑 `Setup`* 會重建兩個源, 已訂閱舊源事件的訂閱者要自己重新訂閱。
 
-	#Prm[{{nameof(BaseDir)}}][應用儲存區根目錄；桌面是執行檔目錄，Android 是外部私有目錄。]
+	#Prm[{{nameof(AppPaths)}}][應用路徑門面；配置檔放在其用戶資料目錄下。]
 	#Prm[{{nameof(RoCfgPath)}}][顯式指定的出廠配置路徑；給 null 時用儲存區下的默認檔名。]
 	#Throw[{{nameof(IOException)}}][檔案開不起來時；那屬於部署錯誤，不靜默降級。]
 	#Throw[{{nameof(System.IO.FileNotFoundException)}}][顯式指定了路徑但檔案不存在時。]
 	""")]
-	public partial void Setup(I_GetBaseDir BaseDir, str? RoCfgPath = null);
+	public partial void Setup(IAppPaths AppPaths, str? RoCfgPath = null);
 
 	[Doc($$"""
 	接上(或換掉)工作目錄層: 讀 {{nameof(WsCfgFileName)}}, 把它疊在全局兩層之前。
@@ -129,7 +129,7 @@ public partial class AppCfg : LayeredCfgAccessor{
 	[Doc($$"""
 	從命令列參數取出 `--cfg <路徑>`。
 	*兩種寫法都認*：`--cfg a/b.jsonc` 與 `--cfg=a/b.jsonc`。
-	沒給就回 null，由 {{nameof(Setup)}} 退回應用儲存區下的默認檔名。
+	沒給就回 null，由 {{nameof(Setup)}} 退回到用戶資料目錄下的默認檔名。
 	#Prm[{{nameof(Args)}}][命令列參數，不含程式本身的路徑。]
 	#Throw[{{nameof(ArgumentException)}}][`--cfg` 後面沒有值時。]
 	""")]

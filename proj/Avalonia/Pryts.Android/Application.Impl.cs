@@ -17,13 +17,17 @@ public sealed partial class Application{
 		: base(JavaReference, Transfer){
 		// 本類自己就是 Android 的 Context，故直接把它交給儲存區實現；
 		// 這一步必須早於任何可能需要寫檔的元件（日誌、配置）被建立。
-		ExternalFilesBaseDirMgr.Inst._Ctx = this;
+		AppPathsAndroidExternalFilesDir.Inst._Ctx = this;
+
+		// 建置時已把各 csproj 的公開 ExternalRsrc 合併進 APK assets；
+		// 在讀配置、i18n 或建立任何服務之前，先把它們放回 GetBaseDir。
+		ExternalRsrcDeployer.Deploy(Assets!, AppPathsAndroidExternalFilesDir.Inst);
 	}
 
 	protected override partial AppBuilder CustomizeAppBuilder(AppBuilder Builder){
 		// step 0: 配置是啟動期事實。Android 沒有命令列，走預設位置，
 		//         且必須早於任何讀配置的服務被建立。
-		AppCfg.Inst.Setup(ExternalFilesBaseDirMgr.Inst);
+		AppCfg.Inst.Setup(AppPathsAndroidExternalFilesDir.Inst);
 
 		// step 1: 容器必須在建立視圖之前交給業務層的 Di 門面。
 		//         Ui 層的視圖透過 Di.DiOrMk<T>() 取得 ViewModel，

@@ -19,19 +19,19 @@ public static class DiLinux {
 	public static IServiceCollection SetupLinux(
 		this IServiceCollection z
 	) {
-		// 1: 應用儲存區根目錄。桌面取可執行檔所在目錄（與 Windows 同一個實現）。
-		z.AddSingleton<I_GetBaseDir>(AppDirBaseDirMgr.Inst);
+		// 1: 應用路徑。程式根目錄取可執行檔所在目錄；可寫用戶資料在 Data/（與 Windows 同一個實現）。
+		z.AddSingleton<IAppPaths>(AppPathsDirBase.Inst);
 
 		// 2: 日誌出口：主控台。
 		z.AddAppLog(MkrLogger.Console(App.AppName));
 
 		// 2.5: i18n 來源——暫不接線（2026-12-17 使用者拍板方案一）。
 		//      緣由與接回條件見 DiWindows 同號步驟的說明，兩頭保持一致。
-		//AppI18n.Setup(new DirLangPackSrc(AppDirBaseDirMgr.Inst), AppCfg.Inst.Get(KeysAppCfg.Lang));
+		//AppI18n.Setup(new DirLangPackSrc(AppPathsDirBase.Inst), AppCfg.Inst.Get(KeysAppCfg.Lang));
 
 		// 3: 本地客戶端的轡裝配（配置契約、模型接入、引擎與工作區服務）。
 		//    必須早於 SetupUi: 視圖解析 Vm 時就會向容器要配置與引擎服務。
-		z.SetupLocalClient(AppDirBaseDirMgr.Inst);
+		z.SetupLocalClient();
 
 		// 4: 共用的 UI 層（內部會先接上共享層的 SetupCore）。
 		z.SetupUi();

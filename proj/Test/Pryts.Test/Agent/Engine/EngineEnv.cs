@@ -10,7 +10,7 @@ using Tsinswreng.CsCore;
 一個引擎用例的全部裝配：臨時目錄、存儲、提示組裝、壓縮器、循環與假模型。
 
 *為何整個裝起來而不是逐個 new*: 這些服務的契約互相咬合（循環依賴 {{nameof(IPromptBuilder)}}、
-存儲依賴 {{nameof(Pryts.Core.Infra.I_GetBaseDir)}}），用例只該描述行為，不該重複裝配知識。
+存儲依賴 {{nameof(Pryts.Core.Infra.IAppPaths)}}），用例只該描述行為，不該重複裝配知識。
 """)]
 public class EngineEnv : IDisposable {
 	[Doc("本次用例的臨時根目錄；會話目錄在它下面。")]

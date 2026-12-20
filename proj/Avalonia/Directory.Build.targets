@@ -1,5 +1,9 @@
 <Project>
 
+	<!-- 上層共用建置規則（每個 csproj 的 ExternalRsrc）。此目錄有自己一份
+	     Directory.Build.targets，MSBuild 只會自動採用最近一份，故必須手動匯入上層。 -->
+	<Import Project="$(MSBuildThisFileDirectory)../Directory.Build.targets" />
+
 	<!-- 這裡只放「必須晚於 NuGet 套件 props」的設定。
 
 	 *為何不寫在 Directory.Build.props*：Avalonia 的套件 props 會把

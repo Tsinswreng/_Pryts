@@ -29,7 +29,7 @@ public static partial class SvcSpillExtn{
 		var Root = Spill.SessionsRoot;
 		if(str.IsNullOrWhiteSpace(Root)){
 			Path = "";
-			Err = "Application base directory is not available; cannot write the spill file.";
+			Err = "Application data directory is not available; cannot write the spill file.";
 			return false;
 		}
 

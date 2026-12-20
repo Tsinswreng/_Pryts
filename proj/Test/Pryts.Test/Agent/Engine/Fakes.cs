@@ -8,11 +8,15 @@ using Pryts.Core.Tools;
 using Tsinswreng.CsCore;
 
 [Doc("測試用的應用儲存區：指向每個用例自己的臨時目錄，避免碰真實使用者資料。")]
-public class TmpBaseDir : I_GetBaseDir {
+public class TmpBaseDir : IAppPaths {
 	public str Dir { get; set; } = "";
 
 	public str GetBaseDir() {
 		return Dir;
+	}
+
+	public str GetDataDir() {
+		return Path.Combine(Dir, IAppPathsExtn.DataDirName);
 	}
 }
 

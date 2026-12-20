@@ -64,12 +64,13 @@ public static class Program {
 		AppLog.Inst.InnerLogger = MkrLogger.Console(nameof(Pryts.Headless));
 
 		// 2: 配置是啓動期事實: 先接上配置門面, 引擎與接入器都向它取值。
-		//    `--cfg <路徑>` 指定只讀那份; 沒給時用應用儲存區下的 App.jsonc。
-		AppCfg.Inst.Setup(AppDirBaseDirMgr.Inst, AppCfg.ParseRoCfgPath(Args));
+		//    `--cfg <路徑>` 指定只讀那份; 沒給時用用戶資料目錄（Data）下的 App.jsonc。
+		AppCfg.Inst.Setup(AppPathsDirBase.Inst, AppCfg.ParseRoCfgPath(Args));
 
 		// 3: 裝配本地客戶端並把容器交給 Di 門面(視圖與服務都從它取)。
 		var SvcColct = new ServiceCollection();
 		SvcColct.SetupCore();
+		SvcColct.AddSingleton<IAppPaths>(AppPathsDirBase.Inst);
 		SvcColct.SetupLocalClient();
 		// MCP 宿主只實作 IAsyncDisposable, 容器必須異步釋放, 否則退出時會在 Dispose 拋例外。
 		await using var Provider = SvcColct.BuildServiceProvider();

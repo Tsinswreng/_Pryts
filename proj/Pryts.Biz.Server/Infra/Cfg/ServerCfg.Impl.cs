@@ -1,18 +1,23 @@
 //Impl: 聲明見 ServerCfg.cs。
 namespace Pryts.Biz.Server.Infra.Cfg;
 
+using Pryts.Core.Infra;
 using Tsinswreng.CsCfg;
 using Tsinswreng.CsCfg.Json;
 
 public partial class ServerCfg{
 
-	public partial void Setup(str BaseDir){
+	public partial void Setup(IAppPaths AppPaths){
 		// 門面的名字: 事件負載與日誌裡用它標識「這一層」
 		Name = "server";
 
+		// 配置檔放用戶資料目錄；目錄不存在時先建好，讓運維有地方放 ServerCfg.jsonc。
+		var Dir = AppPaths.GetDataDir();
+		Directory.CreateDirectory(Dir);
+
 		// 檔案源自己負責開關檔與「建構時先讀一次」; 檔案不存在就當空源,
 		// 服務端的默認值都寫在鍵上, 沒有配置檔也能起來
-		var One = new JsonFileCfgReader(Path.Combine(BaseDir, CfgFileName), SrcName);
+		var One = new JsonFileCfgReader(Path.Combine(Dir, CfgFileName), SrcName);
 		Cfg = One;
 		CfgPath = One.Path;
 

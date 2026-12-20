@@ -61,7 +61,7 @@ public static partial class ToolPath {
 			return true;
 		}
 
-		// 2: 會話 spill 目錄（`{baseDir}/sessions` 之下）。
+		// 2: 會話 spill 目錄（`{Data}/sessions` 之下）。
 		if (!string.IsNullOrWhiteSpace(ExtraRoot)) {
 			if (!TryNormalizeRoot(ExtraRoot!, out var Extra, out Err)) {
 				Full = "";

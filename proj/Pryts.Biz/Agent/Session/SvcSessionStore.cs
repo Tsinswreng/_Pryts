@@ -17,7 +17,7 @@ using Tsinswreng.CsTempus;
 
 目錄形狀:
 ```
-{baseDir}/sessions/{id}/
+{dataDir}/sessions/{id}/
 	session.jsonl        只追加的事件日誌, 一行一條 SessEv 的 JSON
 	meta.json            中繼資料, 列表與恢復只讀它
 	attachments/         圖片等附件, 事件只記相對路徑
@@ -45,7 +45,7 @@ meta.json 讓 {{nameof(SvcSessionStore.List)}} 只讀幾百字節。
 """)]
 public class SvcSessionStore : ISessionStore {
 	[Doc("會話根目錄由宿主提供；Browser 這類沒有檔案系統的宿主會在取用時明確拋。")]
-	public I_GetBaseDir BaseDir { get; set; }
+	public IAppPaths BaseDir { get; set; }
 
 	[Doc("""
 	寫入互斥鎖的登記簿; 按「寫入目標」分鎖, 不再是一把全局鎖。
@@ -65,7 +65,7 @@ public class SvcSessionStore : ISessionStore {
 	public ConcurrentDictionary<str, SemaphoreSlim> WriteLocks { get; set; } = new(StringComparer.Ordinal);
 
 	[Doc("構造子；根目錄不可為 null。")]
-	public SvcSessionStore(I_GetBaseDir BaseDir) {
+	public SvcSessionStore(IAppPaths BaseDir) {
 		this.BaseDir = BaseDir;
 	}
 
@@ -77,14 +77,14 @@ public class SvcSessionStore : ISessionStore {
 		return WriteLocks.GetOrAdd(SessId, _ => new SemaphoreSlim(1, 1));
 	}
 
-	[Doc("會話根目錄：`{baseDir}/sessions`。")]
+	[Doc("會話根目錄：`{dataDir}/sessions`。")]
 	public str SessionsRoot {
 		get {
-			return Path.Combine(BaseDir.GetBaseDir(), "sessions");
+			return BaseDir.CombineData("sessions");
 		}
 	}
 
-	[Doc("單個會話的目錄：`{baseDir}/sessions/{id}`。")]
+	[Doc("單個會話的目錄：`{dataDir}/sessions/{id}`。")]
 	public str SessDir(str SessId) {
 		// 會話 id 由 ULID 產生，但仍當成不可信輸入：拼路徑前擋掉分隔符，
 		// 否則一個帶 `../` 的 id 就能讓寫入跑到會話根目錄之外。

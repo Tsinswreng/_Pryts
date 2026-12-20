@@ -1,30 +1,34 @@
-namespace Pryts.Core.Infra.Log;
+namespace Pryts.Biz.Infra.Log;
 
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Pryts.Core;
 using Pryts.Core.Infra;
 
 [Doc($$"""
-把日誌追加寫進「應用儲存區／logs/」下某個檔案的 {nameof(ILogger)}。
+把日誌追加寫進「用戶資料目錄／logs/」下某個檔案的 {nameof(ILogger)}。
 
 *為何桌面端要有檔案 sink*：桌面入口是 WinExe，雙擊啟動時沒有終端，主控台輸出無處可去；
-啟動失敗與背景錯誤因此無跡可尋。故桌面端是「主控台 ＋ 檔案」雙寫（見 {nameof(MkrLogger.ConsoleEtFile)}），
+啟動失敗與背景錯誤因此無跡可尋。故桌面端是「主控台 ＋ 檔案」雙寫（見 {nameof(MkrLoggerFile.ConsoleEtFile)}），
 檔案那份負責「事後還能查」。
 
-*路徑從哪來*：經 {nameof(Di)} 取 {nameof(I_GetBaseDir)}，故本類不假設自己在哪個安裝位置；
+*路徑從哪來*：經 {nameof(Di)} 取 {nameof(IAppPaths)} 的用戶資料目錄，故本類不假設自己在哪個安裝位置；
 解析延遲到第一次寫入（那時 `Di.SvcProvider` 已賦值）。
 
 *失敗策略*：寫檔失敗時吞掉（記錄日誌不該讓應用崩潰），主控台那一路仍然正常輸出。
 """)]
 public sealed class FileLogger : ILogger {
-	[Doc("日誌檔在應用儲存區下的子目錄名。")]
+	[Doc("日誌檔在用戶資料目錄下的子目錄名。")]
 	public const str DfltSubDir = "logs";
 
 	[Doc("日誌檔名，例如 `Pryts.Core.log`。")]
 	public str FileName { get; set; } = "app.log";
 
-	[Doc("應用儲存區下的子目錄。")]
+	[Doc("用戶資料目錄下的子目錄。")]
 	public str SubDir { get; set; } = DfltSubDir;
+
+	[Doc("應用路徑門面；正式路徑由容器取（尚未設定時），測試可直接注入避免碰全局 Di。")]
+	public IAppPaths? AppPaths { get; set; }
 
 	[Doc("序列化追加寫入：日誌可能來自 UI、背景任務、網絡回調多條線程，不加鎖會寫壞同一行。")]
 	readonly Lock WriteLock = new();
@@ -40,8 +44,10 @@ public sealed class FileLogger : ILogger {
 		if (_Path is not null) {
 			return _Path;
 		}
-		// 1: 根目錄由容器提供（見 AppDirBaseDirMgr／ExternalFilesBaseDirMgr）。
-		var Dir = Di.GetRSvc<I_GetBaseDir>().Combine(SubDir);
+		// 1: 資料目錄由容器提供（見 AppPathsDirBase／AppPathsAndroidExternalFilesDir）。
+		//    日誌是用戶資料，放資料目錄而非程式根目錄。
+		var AppPaths = this.AppPaths ?? Di.GetRSvc<IAppPaths>();
+		var Dir = AppPaths.CombineData(SubDir);
 		// 2: 首次寫入前建目錄；之後不再檢查。
 		Directory.CreateDirectory(Dir);
 		return _Path = Path.Combine(Dir, FileName);

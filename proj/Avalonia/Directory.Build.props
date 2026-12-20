@@ -69,17 +69,12 @@
 			 本檔再寫一次會產生 NU1504 重複參考。 -->
 	</ItemGroup>
 
-	<!-- 業務程序集不在這裡引用。
-		 它（Pryts.csproj）是 OutputType=Exe 的可執行專案，
-		 而 Browser 頭是自包含的可執行檔，兩者直接引用會報 NETSDK1150
-		 （自包含的可執行檔不能引用非自包含的可執行檔）。
-		 故只有 Ui 這一層引用它（見 Pryts.Ui.csproj），各入口層只引用 Ui。 -->
+	<!-- 共用的只有套件、StackGrid 與 LiveMarkdown 裁剪根；專案引用由各專案明確宣告：
+		 Windows/Linux/Android 頭顯式引用 Core/Client/Biz/Biz.LocalClient/Ui；
+		 Browser 頭顯式引用 Core/Client/Ui/Biz.RemoteClient；Ui 只引用 Core/Client/Client.Net。
+		 不在這裡放業務或遠端引用，避免 Browser 被迫拖入本地客戶端。 -->
 
 <ItemGroup>
-		<!-- 共享契約與遠程客戶端；本地後端（Pryts.Biz.LocalClient）由各本地入口宿主自行引用。 -->
-		<ProjectReference Include="$(MSBuildThisFileDirectory)../Pryts.Client/Pryts.Client.csproj" />
-		<ProjectReference Include="$(MSBuildThisFileDirectory)../Pryts.Client.Net/Pryts.Client.Net.csproj" />
-
 		<!-- StyleInclude／ResourceInclude 以 C# 動態載入 LiveMarkdown 套件內嵌的已編譯 XAML；
 			 這些 XAML 載入類別沒有靜態引用，裁剪／NativeAOT 會將它們移除而在執行期報
 			 「No precompiled XAML found」。保留整個套件組件（已實測 Windows NativeAOT 通過）。 -->

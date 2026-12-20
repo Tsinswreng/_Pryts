@@ -21,7 +21,7 @@ public static partial class Program{
 		// 配置是啟動期事實：先讀 --cfg、把兩個源接起來，再建容器。
 		// 其餘參數照舊交給 Avalonia。
 		var RoCfgPath = AppCfg.ParseRoCfgPath(Args);
-		AppCfg.Inst.Setup(AppDirBaseDirMgr.Inst, RoCfgPath);
+		AppCfg.Inst.Setup(AppPathsDirBase.Inst, RoCfgPath);
 
 		Di.SvcProvider = MkServices();
 

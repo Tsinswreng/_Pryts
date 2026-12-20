@@ -7,6 +7,7 @@ using Pryts.Biz.LocalClient.Infra;
 using Pryts.Biz.LocalClient.Infra.Cfg;
 using Pryts.Core;
 using Pryts.Core.Agent;
+using Pryts.Core.Infra;
 using Pryts.Core.Session;
 using Tsinswreng.CsCore;
 
@@ -55,11 +56,12 @@ public static partial class HeadlessHost {
 
 		// 3: 配置門面先接上；引擎與模型接入都向它取值（與 ACP 路徑同一順序）。
 		//    `--cfg` 指向出廠／專用配置檔（例如放 API 金鑰的那一份）。
-		AppCfg.Inst.Setup(AppDirBaseDirMgr.Inst, Parsed.CfgPath);
+		AppCfg.Inst.Setup(AppPathsDirBase.Inst, Parsed.CfgPath);
 
 		// 4: 裝配本地客戶端：配置、模型接入、引擎、工具、會話存儲。
 		var SvcColct = new ServiceCollection();
 		SvcColct.SetupCore();
+		SvcColct.AddSingleton<IAppPaths>(AppPathsDirBase.Inst);
 		SvcColct.SetupLocalClient();
 		// MCP 宿主只實作 IAsyncDisposable, 容器必須異步釋放, 否則退出時會在 Dispose 拋例外。
 		await using var Provider = SvcColct.BuildServiceProvider();

@@ -19,7 +19,7 @@ using Tsinswreng.CsCore;
 *變更通知*: 註冊／移除／重新載入成功後在呼叫執行緒上同步觸發 {{nameof(Changed)}}；
 訂閱者在 UI 上使用時自行切回 UI 執行緒。觸發時註冊表已更新完畢，可安全重讀。
 
-*持久化*: 實現（`Pryts.Biz.LocalClient` 的 `SvcWorkspace`）把註冊表寫到應用儲存區根目錄下，
+*持久化*: 實現（`Pryts.Biz.LocalClient` 的 `SvcWorkspace`）把註冊表寫到用戶資料目錄（`Data/`）下，
 重啟後保留；沒有檔案系統的宿主（Browser）只能在內存中保存。
 """)]
 public interface IWorkspaceSvc {

@@ -47,10 +47,13 @@ internal sealed class RunnerEnv : IDisposable{
 	}
 }
 
-/// 固定基準目錄的 I_GetBaseDir 替身。
-internal sealed class StaticBaseDir(str Dir) : Pryts.Core.Infra.I_GetBaseDir{
+/// 固定基準目錄的 IAppPaths 替身。
+internal sealed class StaticBaseDir(str Dir) : Pryts.Core.Infra.IAppPaths{
 	public str GetBaseDir(){
 		return Dir;
+	}
+	public str GetDataDir(){
+		return Path.Combine(Dir, Pryts.Core.Infra.IAppPathsExtn.DataDirName);
 	}
 }
 

@@ -48,8 +48,11 @@ public class ProviderProfile{
 	[Doc("接口基地址; OpenAI 兼容協議, 建議結尾不含斜線(解析會順手去掉)。")]
 	public str BaseUrl {get;set;} = "";
 
-	[Doc("API 金鑰。空串表示本供應商不設鑰(本地網關常見); 兼容層合成時回退舊全局 ApiKey。")]
+	[Doc("API 金鑰（舊版明文字段；只讀兼容，設定頁不再寫回）。空串表示本供應商不設鑰(本地網關常見); 兼容層合成時回退舊全局 ApiKey。")]
 	public str ApiKey {get;set;} = "";
+
+	[Doc("API 金鑰的引用名（例如 `DEEPSEEK_API_KEY`）；秘密存於本地憑證儲存或環境變數，不寫入配置檔。")]
+	public str ApiKeyEnv {get;set;} = "";
 
 	[Doc("顯示名; 空串表示用供應商名。")]
 	public str DisplayName {get;set;} = "";
@@ -110,6 +113,9 @@ public class ModelCatalogCtx{
 
 	[Doc("全局 `ContextWindow` 鍵; 回退鏈的最後一級。")]
 	public i64 GlobalContextWindow {get;set;} = 200_000;
+
+	[Doc("執行期解析 `apiKeyEnv` 引用的回呼（環境變數／憑證儲存）；null 時該引用解析為空。")]
+	public Func<str, str?>? CredentialResolver {get;set;}
 }
 
 [Doc("""

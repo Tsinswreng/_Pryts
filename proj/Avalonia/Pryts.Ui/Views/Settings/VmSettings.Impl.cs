@@ -10,8 +10,12 @@ public partial class VmSettings {
 	protected partial VmSettings() {
 	}
 
-	public partial VmSettings(ILayeredCfgAccessor Cfg) {
+	public partial VmSettings(ILayeredCfgAccessor Cfg) : this(Cfg, null) {
+	}
+
+	public partial VmSettings(ILayeredCfgAccessor Cfg, ICredentialStore? Credentials) {
 		this.Cfg = Cfg;
+		this.Credentials = Credentials;
 		LoadFromCfg();
 		Init();
 	}
@@ -24,7 +28,11 @@ public partial class VmSettings {
 	}
 
 	public static partial VmSettings Mk(ILayeredCfgAccessor Cfg) {
-		return new VmSettings(Cfg);
+		return new VmSettings(Cfg, null);
+	}
+
+	public static partial VmSettings Mk(ILayeredCfgAccessor Cfg, ICredentialStore? Credentials) {
+		return new VmSettings(Cfg, Credentials);
 	}
 
 	public partial void LoadFromCfg() {
@@ -36,25 +44,9 @@ public partial class VmSettings {
 			Profiles = MkCompatProfile();
 		}
 		Providers.Clear();
+		EditingProvider = null;
 		foreach (var P in Profiles) {
-			var Edit = new VmProviderEdit {
-				Name = P.Name,
-				BaseUrl = P.BaseUrl,
-				ApiKey = P.ApiKey,
-				DisplayName = P.DisplayName,
-				DefaultContextWindowText = P.DefaultContextWindow > 0 ? P.DefaultContextWindow.ToString() : "",
-			};
-			foreach (var M in P.Models) {
-				Edit.Models.Add(new VmModelEdit {
-					Id = M.Id,
-					Name = M.Name,
-					ContextWindowText = M.ContextWindow > 0 ? M.ContextWindow.ToString() : "",
-					SupportsTools = M.SupportsTools,
-					SupportsImages = M.SupportsImages,
-					SupportsThinking = M.SupportsThinking,
-				});
-			}
-			Providers.Add(Edit);
+			Providers.Add(MkProviderEdit(P));
 		}
 		DefaultProvider = Cfg.Get(KeysAppCfg.DefaultProvider);
 		Model = Cfg.Get(KeysAppCfg.Model);
@@ -73,7 +65,9 @@ public partial class VmSettings {
 			Cfg.Get(KeysAppCfg.SubagentAllowedModels)
 		);
 		IsSubagentCatalogLoading = false;
+		RefreshProviderCollections(true);
 		RebuildSubagentCandidates(SavedRoutes, Probe);
+		_SavedSnapshot = CurrentSnapshot();
 	}
 
 	public partial void RetrySubagentModelCatalog() {
@@ -297,7 +291,31 @@ public partial class VmSettings {
 			// 2: 結構性錯誤（名稱空白／重複、開啟模型選擇卻沒有允許模型）整批拒絕保存，
 			//    避免寫出重複 JSON 鍵或開關與清單矛盾的配置；錯誤全部列出，不被後續訊息覆蓋。
 			var errors = new List<str>();
+			if (EditingProvider is not null) {
+				errors.Add(Todo.I18n("目前有供應商編輯草稿尚未套用，請先套用或取消"));
+			}
 			ValidateProvidersForSave(errors);
+			// 默認引用必須指向實際存在的供應商／模型（空值表示未指定默認模型，允許）。
+			DefaultProviderError = "";
+			ModelError = "";
+			if (Providers.Count > 0) {
+				var Names = Providers.Select(P => P.Name.Trim()).Where(N => N.Length > 0).ToList();
+				if (str.IsNullOrWhiteSpace(DefaultProvider) || !Names.Contains(DefaultProvider.Trim(), StringComparer.Ordinal)) {
+					DefaultProviderError = Todo.I18n("請選擇清單中存在的默認供應商");
+					errors.Add(DefaultProviderError);
+				}
+			} else if (!str.IsNullOrWhiteSpace(DefaultProvider)) {
+				DefaultProviderError = Todo.I18n("目前沒有供應商可作為默認供應商");
+				errors.Add(DefaultProviderError);
+			}
+			if (!str.IsNullOrWhiteSpace(Model) && !ModelOptions.Contains(Model.Trim())) {
+				ModelError = Todo.I18n("請選擇清單中存在的默認模型");
+				errors.Add(ModelError);
+			}
+			// 舊明文金鑰沒有憑證儲存可遷移時拒絕存檔，避免默默把明文寫回配置。
+			if (Credentials is null && Providers.Any(P => !str.IsNullOrWhiteSpace(P.ApiKey))) {
+				errors.Add(Todo.I18n("憑證儲存尚未接上，無法安全保存舊 API 金鑰"));
+			}
 			var selectedRoutes = SelectedSubagentRoutes();
 			if (SubagentModelSelectionEnabled && selectedRoutes.Count == 0) {
 				errors.Add(Todo.I18n("已開啟子智能體模型選擇，請至少選擇一個允許的模型"));
@@ -361,28 +379,13 @@ public partial class VmSettings {
 
 		// 2: 等寫盤完成；失敗會拋回 SaveAsync 顯示在面板上。
 		await Cfg.Save(Ct);
+		_SavedSnapshot = CurrentSnapshot();
 		return NIL;
 	}
 
 	private partial void ValidateProvidersForSave(IList<str> Errors) {
-		var Seen = new HashSet<str>(StringComparer.OrdinalIgnoreCase);
-		var Duplicates = new List<str>();
-		var Blank = 0;
 		foreach (var P in Providers) {
-			var Name = P.Name.Trim();
-			if (Name.Length == 0) {
-				Blank++;
-				continue;
-			}
-			if (!Seen.Add(Name) && !Duplicates.Any(One => str.Equals(One, Name, StringComparison.OrdinalIgnoreCase))) {
-				Duplicates.Add(Name);
-			}
-		}
-		if (Blank > 0) {
-			Errors.Add(Todo.I18n($"有 {Blank} 個供應商未填名字"));
-		}
-		if (Duplicates.Count > 0) {
-			Errors.Add(Todo.I18n($"供應商名稱重複：{string.Join("、", Duplicates)}"));
+			ValidateProvider(P, Errors);
 		}
 	}
 
@@ -390,15 +393,19 @@ public partial class VmSettings {
 		var Warnings = new List<str>();
 		Cw = null;
 		Mtp = null;
+		ContextWindowError = "";
+		MaxToolParallelError = "";
 		if (i64.TryParse(ContextWindowText.Trim(), out var C) && C > 0) {
 			Cw = C;
 		} else {
-			Warnings.Add(Todo.I18n("上下文窗口不是正整數，已保留舊值"));
+			ContextWindowError = Todo.I18n("上下文窗口不是正整數，已保留舊值");
+			Warnings.Add(ContextWindowError);
 		}
 		if (i32.TryParse(MaxToolParallelText.Trim(), out var M)) {
 			Mtp = M;
 		} else {
-			Warnings.Add(Todo.I18n("工具並行上限不是整數，已保留舊值"));
+			MaxToolParallelError = Todo.I18n("工具並行上限不是整數，已保留舊值");
+			Warnings.Add(MaxToolParallelError);
 		}
 		return Warnings;
 	}
@@ -434,21 +441,20 @@ public partial class VmSettings {
 	}
 
 	private static partial str SerializeProviders(System.Collections.ObjectModel.ObservableCollection<VmProviderEdit> Providers) {
-		// 手寫 writer 而非反射序列化：AOT 安全，鍵名 camelCase 與解析端約定一致。
+		// 手寫 writer 而非反射序列化：AOT 安全、camelCase，且金鑰只寫引用名 apiKeyEnv，永不寫明文 apiKey。
 		using var Ms = new MemoryStream();
 		using (var W = new Utf8JsonWriter(Ms)) {
 			W.WriteStartObject();
 			var SeenNames = new HashSet<str>(StringComparer.OrdinalIgnoreCase);
 			foreach (var P in Providers) {
 				var Name = P.Name.Trim();
-				// 防禦性去重：即使繞過 Save 的驗證直接呼叫，也不寫出重複鍵（先出現者為準）。
 				if (Name.Length == 0 || !SeenNames.Add(Name)) {
 					continue;
 				}
 				W.WriteStartObject(Name);
 				W.WriteString("baseUrl", P.BaseUrl.Trim());
-				if (!str.IsNullOrWhiteSpace(P.ApiKey)) {
-					W.WriteString("apiKey", P.ApiKey.Trim());
+				if (!str.IsNullOrWhiteSpace(P.CredentialRef)) {
+					W.WriteString("apiKeyEnv", P.CredentialRef.Trim());
 				}
 				if (!str.IsNullOrWhiteSpace(P.DisplayName)) {
 					W.WriteString("displayName", P.DisplayName.Trim());
@@ -470,7 +476,6 @@ public partial class VmSettings {
 					if (i64.TryParse(M.ContextWindowText.Trim(), out var Mcw) && Mcw > 0) {
 						W.WriteNumber("contextWindow", Mcw);
 					}
-					// 能力三項照契約默認（true/false/false）只寫非默認值，配置檔更短。
 					if (!M.SupportsTools) {
 						W.WriteBoolean("supportsTools", false);
 					}

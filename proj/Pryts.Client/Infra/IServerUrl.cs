@@ -1,4 +1,4 @@
 namespace Pryts.Client.Infra;
-public partial interface I_GetBaseUrl {
+public partial interface IServerUrl {
 	public str GetBaseUrl();
 }
