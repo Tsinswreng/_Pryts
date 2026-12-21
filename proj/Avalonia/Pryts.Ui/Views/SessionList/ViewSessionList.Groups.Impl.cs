@@ -205,18 +205,27 @@ public partial class ViewSessionList {
 			});
 			return panel;
 		}
+		// 零工作區（首次啟動）：直接給一顆可點的「新建工作區」按鈕。
+		// 只靠「右鍵標題列」的隱藏入口＋一行提示文字, 新使用者根本無從發現——
+		// 這裏是唯一的出生場景, 按鈕必須顯眼; 有工作區後此狀態不再出現, 不會多入口。
 		panel.Children(
 			new TextBlock {
 				Text = Todo.I18n("尚無工作區"),
 				FontSize = AppTheme.FontSmall,
 				Foreground = AppTheme.TextMuted,
 			},
-			new TextBlock {
-				Text = Todo.I18n("右鍵上方「工作區」標題，選「新建工作區…」開始。"),
+			new Button {
+				Content = Todo.I18n("＋ 新建工作區"),
 				FontSize = AppTheme.FontSmall,
-				Foreground = AppTheme.TextMuted,
-				TextWrapping = TextWrapping.Wrap,
-			}
+				MinHeight = AppTheme.ControlHeight,
+				CornerRadius = new CornerRadius(0),
+				HorizontalAlignment = HAlign.Stretch,
+				HorizontalContentAlignment = HAlign.Left,
+				Padding = AppTheme.SidebarNewPadding,
+				Background = AppTheme.CapsuleBg,
+				Foreground = AppTheme.TextPrimary,
+				BorderThickness = new Thickness(0),
+			}.OnClick(_ => Vm.NewWorkspaceRequested?.Invoke())
 		);
 		return panel;
 	}
