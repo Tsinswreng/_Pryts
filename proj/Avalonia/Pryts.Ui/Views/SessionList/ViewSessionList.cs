@@ -24,6 +24,10 @@ using Tsinswreng.CsCore;
 找不到註冊的會話歸「未分組」且仍可見；服務未注入時退回以 `Cwd` 為鍵的舊分組。
 刪除工作區只移除註冊，不刪會話；確認流程也走同一個 `VmSessionList` 服務入口。
 
+*分組收起*（dsh 語義）：點組頭收起**整組**——所有會話列隱藏、只留組頭，再點展開全部；
+沒有「前 N 條釘死」的分級展開。默認收起；選中會話所在的組在從未觸碰時自動展開一次，
+使用者明確收起過的組不被自動展開覆蓋。搜尋期間全部強制展開（僅顯示層）。
+
 *選中行為*：由 `VmSessionList.Selected` 回呼主窗體；視圖不自行決定要開哪個對話區。
 """)]
 public partial class ViewSessionList : AppViewBase<VmSessionList> {
@@ -45,8 +49,13 @@ public partial class ViewSessionList : AppViewBase<VmSessionList> {
 	[Doc("會話 id → 該列的按鈕；切換選中時只改底色，不重建。")]
 	readonly Dictionary<str, Button> _RowBtns = new(StringComparer.Ordinal);
 
-	[Doc("已展開的工作區分組鍵；組內會話顯示超過前 8 條。")]
-	readonly HashSet<str> _ExpandedCwds = new(StringComparer.Ordinal);
+	[Doc("""
+	分組鍵 → 使用者明確設定過的展開狀態（true=展開、false=收起）。
+	不在表中的分組視爲「從未觸碰」：默認收起，但選中會話所在的組會自動展開一次（dsh 語義）。
+	*爲何用字典而非 HashSet*: 要區分「從未觸碰」與「明確收起」——
+	後者是使用者的意志，不許被「選中變更」再次自動展開，否則收起的組會自己彈開。
+	""")]
+	readonly Dictionary<str, bool> _GroupExpanded = new(StringComparer.Ordinal);
 
 	[Doc("分組鍵 → 該組的持久控件束；展開／收起只切換其列的可見性與文字，不整樹重建。")]
 	readonly Dictionary<str, GroupControls> _GroupControls = new(StringComparer.Ordinal);
@@ -59,18 +68,9 @@ public partial class ViewSessionList : AppViewBase<VmSessionList> {
 	sealed class GroupControls {
 		[Doc("組頭箭頭文字（▾／▸）。")]
 		public TextBlock? Arrow;
-		[Doc("展開其餘會話／收起按鈕；組內不超過 8 條時為 null。")]
-		public Button? More;
-		[Doc("展開其餘會話／收起按鈕的文字。")]
-		public TextBlock? MoreLabel;
-		[Doc("展開時才顯示的其餘會話列。")]
-		public List<Control> ExtraRows = [];
-		[Doc("被收起的其餘會話數。")]
-		public i32 ExtraCount;
+		[Doc("該組的全部會話列；收起時整批切 IsVisible=false，組頭本身仍可見可點。")]
+		public List<Control> Rows = [];
 	}
-
-	[Doc("上一次選中的分組鍵；用來只在選中變更時自動展開，不阻止使用者手動收起。")]
-	str _LastSelectedCwd = "";
 
 	[Doc("搜尋輸入框；搜尋圖標切換顯示與焦點。")]
 	TextBox? _SearchBox;
@@ -94,8 +94,8 @@ public partial class ViewSessionList : AppViewBase<VmSessionList> {
 	[Doc("只更新選中列的底色，不重建清單。")]
 	public partial void ApplySelection();
 
-	[Doc("把一個分組投影成控件列（組頭＋會話列＋展開按鈕）。")]
-	private partial IList<Control> MkWorkspaceGroupControls(SessionGroupView Group, str SelectedKey, bool SelectionChanged);
+	[Doc("把一個分組投影成控件列（組頭＋該組全部會話列）。")]
+	private partial IList<Control> MkWorkspaceGroupControls(SessionGroupView Group);
 
 	[Doc("建立工作區組頭按鈕與右鍵選單，並登錄箭頭參照供原地切換。")]
 	private partial Grid MkWorkspaceHead(SessionGroupView Group, bool Expanded, GroupControls Ui);
@@ -109,13 +109,18 @@ public partial class ViewSessionList : AppViewBase<VmSessionList> {
 	[Doc("建立會話列的單一選單（More 按鈕與右鍵共用同一實例）。")]
 	private partial MenuFlyout MkSessionFlyout(SessMeta Meta);
 
-	[Doc("建立展開其餘會話／收起的按鈕，並登錄按鈕與文字參照供原地切換。")]
-	private partial Button MkExpandMoreButton(SessionGroupView Group, bool Expanded, GroupControls Ui);
-
 	[Doc("建立空清單引導；區分搜尋無結果與尚無工作區。")]
 	private partial Control MkEmptyState(str Query);
 
-	[Doc("原地切換一個分組的展開狀態：不重建控件、不更換被點按鈕。")]
+	[Doc("""
+	求一個分組當前的有效展開狀態。
+	搜尋進行中一律回 true（僅顯示層覆蓋，不改動使用者存的狀態）——
+	否則命中會話的分組會因處於收起態而只剩組頭，看起來像「搜不到」。
+	非搜尋時查 `_GroupExpanded`，從未觸碰的組默認收起（dsh 語義）。
+	""")]
+	private partial bool IsGroupExpanded(str Key);
+
+	[Doc("原地切換一個分組的展開狀態：不重建控件、不更換被點按鈕；整組所有列一起顯隱。")]
 	private partial void ToggleExpanded(str Key);
 
 	[Doc("建立會話選單的項目。")]

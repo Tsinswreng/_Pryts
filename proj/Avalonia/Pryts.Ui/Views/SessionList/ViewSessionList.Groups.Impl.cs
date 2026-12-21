@@ -28,7 +28,12 @@ public partial class ViewSessionList {
 		_RowBtns.Clear();
 		_GroupControls.Clear();
 		var selectedKey = SessionGroupProjector.GroupKeyOf(Vm.Selected, Vm.Workspaces);
-		var selectionChanged = !str.Equals(_LastSelectedCwd, selectedKey, StringComparison.Ordinal);
+		// dsh 語義：選中會話所在的組，只在「從未觸碰」時自動展開一次。
+		// 使用者明確收起過的組（即使含有選中會話）不許被這裏彈開——
+		// 舊版無條件 Add 正是「收起的組切一圈回來又自己展開」的病根。
+		if (selectedKey.Length > 0 && !_GroupExpanded.ContainsKey(selectedKey)) {
+			_GroupExpanded[selectedKey] = true;
+		}
 		var groups = SessionGroupProjector.Project(
 			Vm.Sessions,
 			Vm.Workspaces,
@@ -39,7 +44,7 @@ public partial class ViewSessionList {
 		);
 		var controls = new List<Control>();
 		foreach (var group in groups) {
-			controls.AddRange(MkWorkspaceGroupControls(group, selectedKey, selectionChanged));
+			controls.AddRange(MkWorkspaceGroupControls(group));
 		}
 		if (groups.Count == 0) {
 			controls.Add(MkEmptyState(Vm.SearchText.Trim()));
@@ -48,35 +53,22 @@ public partial class ViewSessionList {
 		if (_Scroll is not null && oldOffset.Y > 0) {
 			_Scroll.Offset = new Vector(_Scroll.Offset.X, oldOffset.Y);
 		}
-		_LastSelectedCwd = selectedKey;
 	}
 
-	private partial IList<Control> MkWorkspaceGroupControls(SessionGroupView Group, str SelectedKey, bool SelectionChanged) {
+	private partial IList<Control> MkWorkspaceGroupControls(SessionGroupView Group) {
 		var controls = new List<Control>();
 		var key = SessionGroupProjector.GroupKeyOfGroup(Group);
-		if (SelectionChanged && key == SelectedKey) {
-			_ExpandedCwds.Add(key);
-		}
-		var expanded = _ExpandedCwds.Contains(key);
-		var ui = new GroupControls {
-			ExtraCount = Math.Max(0, Group.All.Count - 8),
-		};
+		var expanded = IsGroupExpanded(key);
+		var ui = new GroupControls();
 		controls.Add(MkWorkspaceHead(Group, expanded, ui));
-		var first = Group.All.Take(8).ToList();
-		for (var i = 0; i < first.Count; i++) {
-			var meta = first[i];
-			controls.Add(MkSessionRow(meta, Vm.Selected?.Id == meta.Id));
-		}
-		if (Group.All.Count > 8) {
-			// 「展開／收起」固定在第 8 列之後、其餘會話之前；展開只切換可見性，不換位置。
-			controls.Add(MkExpandMoreButton(Group, expanded, ui));
-			for (var i = 8; i < Group.All.Count; i++) {
-				var meta = Group.All[i];
-				var row = MkSessionRow(meta, Vm.Selected?.Id == meta.Id);
-				row.IsVisible = expanded;
-				ui.ExtraRows.Add(row);
-				controls.Add(row);
-			}
+		// dsh 語義：展開＝該組全部會話可見；收起＝整組隱藏、只留組頭。
+		// 沒有「前 N 條釘死＋展開其餘」的分級——那會讓 ≤N 條的組永遠收不起。
+		// 行的歸屬列在 ui.Rows，ToggleExpanded 原地切 IsVisible，不重建。
+		foreach (var meta in Group.All) {
+			var row = MkSessionRow(meta, Vm.Selected?.Id == meta.Id);
+			row.IsVisible = expanded;
+			ui.Rows.Add(row);
+			controls.Add(row);
 		}
 		_GroupControls[key] = ui;
 		return controls;
@@ -170,29 +162,37 @@ public partial class ViewSessionList {
 		return menu;
 	}
 
-	private partial Button MkExpandMoreButton(SessionGroupView Group, bool Expanded, GroupControls Ui) {
-		var key = SessionGroupProjector.GroupKeyOfGroup(Group);
-		var text = new TextBlock {
-			Text = Expanded
-				? Todo.I18n("收起")
-				: Todo.I18n($"展開其餘 {Group.All.Count - 8} 個會話"),
-			FontSize = AppTheme.FontSmall,
-			Foreground = AppTheme.TextMuted,
-		};
-		Ui.MoreLabel = text;
-		var btn = new Button {
-			Content = text,
-			Background = Brushes.Transparent,
-			BorderThickness = new Thickness(0),
-			CornerRadius = new CornerRadius(0),
-			HorizontalAlignment = HAlign.Stretch,
-			HorizontalContentAlignment = HAlign.Left,
-			Padding = AppTheme.SidebarGroupMoreMargin,
-		};
-		Ui.More = btn;
-		btn.OnClick(_ => ToggleExpanded(key));
-		ToolTip.SetTip(btn, Expanded ? Todo.I18n("收起此工作區的其餘會話") : Todo.I18n("展開此工作區的其餘會話"));
-		return btn;
+	private partial bool IsGroupExpanded(str Key) {
+		// 搜尋期間一律展開（僅顯示層覆蓋）：若仍按收起態隱藏行，
+		// 命中會話的分組只剩組頭、結果看不見，看起來像「搜不到」。
+		// 退出搜尋後各自恢復 `_GroupExpanded` 存的狀態，覆蓋不落盤。
+		if (Vm.SearchText.Trim().Length > 0) {
+			return true;
+		}
+		// 從未觸碰的組默認收起（dsh 語義）；選中組由 RebuildGroups 補一次自動展開。
+		return _GroupExpanded.TryGetValue(Key, out var expanded) && expanded;
+	}
+
+	private partial void ToggleExpanded(str Key) {
+		// 搜尋進行中組頭不收起：此時顯示被覆蓋爲全展開，點擊若仍改內部狀態，
+		// 箭頭與行列都不動，看起來像按鈕失靈；退出搜尋後再允許收起。
+		if (Vm.SearchText.Trim().Length > 0) {
+			return;
+		}
+		// 原地翻轉並落進明細表：翻轉過的組即爲「使用者明確設定」，
+		// 之後不會再被「選中自動展開」覆蓋。同一顆組頭留在同一位置，
+		// 第二次點同一座標仍是同一顆按鈕，能立即再展開。
+		var expanded = !IsGroupExpanded(Key);
+		_GroupExpanded[Key] = expanded;
+		if (!_GroupControls.TryGetValue(Key, out var ui)) {
+			return;
+		}
+		foreach (var row in ui.Rows) {
+			row.IsVisible = expanded;
+		}
+		if (ui.Arrow is not null) {
+			ui.Arrow.Text = expanded ? "▾" : "▸";
+		}
 	}
 
 	private partial Control MkEmptyState(str Query) {
@@ -228,34 +228,6 @@ public partial class ViewSessionList {
 			}.OnClick(_ => Vm.NewWorkspaceRequested?.Invoke())
 		);
 		return panel;
-	}
-
-	private partial void ToggleExpanded(str Key) {
-		// 原地切換可見性與文字：同一顆按鈕留在同一位置，焦點不轉移，
-		// 第二次點同一座標仍是同一顆按鈕，能立即收起／再展開。
-		var expanded = !_ExpandedCwds.Remove(Key);
-		if (expanded) {
-			_ExpandedCwds.Add(Key);
-		}
-		if (!_GroupControls.TryGetValue(Key, out var ui)) {
-			return;
-		}
-		foreach (var row in ui.ExtraRows) {
-			row.IsVisible = expanded;
-		}
-		if (ui.Arrow is not null) {
-			ui.Arrow.Text = expanded ? "▾" : "▸";
-		}
-		if (ui.MoreLabel is not null) {
-			ui.MoreLabel.Text = expanded
-				? Todo.I18n("收起")
-				: Todo.I18n($"展開其餘 {ui.ExtraCount} 個會話");
-		}
-		if (ui.More is not null) {
-			ToolTip.SetTip(ui.More, expanded
-				? Todo.I18n("收起此工作區的其餘會話")
-				: Todo.I18n("展開此工作區的其餘會話"));
-		}
 	}
 
 }
