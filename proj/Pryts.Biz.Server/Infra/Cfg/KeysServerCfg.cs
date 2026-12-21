@@ -14,7 +14,7 @@ using Tsinswreng.CsKeyNode;
 {{nameof(MkrKeyNode)}} 分隔符只用於顯示與日誌，不參與取值。
 
 *與 ASP.NET 配置的關係*：沒有關係。本服務端不使用 `Microsoft.Extensions.Configuration`，
-`ServerCfg.jsonc` 就是唯一的配置來源。環境變量若要參與，得另外給一個源，不做隱式覆蓋。
+`ServerCfg.json` 就是唯一的配置來源。環境變量若要參與，得另外給一個源，不做隱式覆蓋。
 
 *默認值的去處*：靜態型別鍵上的第三個參數就是默認值。配置裡沒有這個鍵時，
 `ICfgReaderExtn.Get<T>` 直接回它，呼叫方不必再寫一次。

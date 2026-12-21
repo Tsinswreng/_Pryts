@@ -397,10 +397,10 @@ public partial class VmSettings : AppVmBase, IMk<VmSettings> {
 	private partial Task<nil> WriteSaveValues(IList<SubagentModelRoute> SelectedRoutes, i64? Cw, i32? Mtp, CT Ct);
 
 	[Doc("解析 `KeysAppCfg.McpServers` 的 JSON；只取名稱，不顯示其餘欄位。")]
-	private static partial str ParseMcpServers(str Raw);
+	private static partial str ParseMcpServers(obj? Raw);
 
 	[Doc("把編輯模型序列化成 `KeysAppCfg.Providers` 的 JSON（camelCase 鍵，AOT 安全的手寫 writer）。")]
-	private static partial str SerializeProviders(ObservableCollection<VmProviderEdit> Providers);
+	private static partial IDictionary<str, obj?> SerializeProviders(ObservableCollection<VmProviderEdit> Providers);
 
 	[Doc("目前持久化狀態的快照（供應商、預設引用、其餘欄位與子智能體允許清單）；供 dirty 比較。")]
 	private partial str CurrentSnapshot();

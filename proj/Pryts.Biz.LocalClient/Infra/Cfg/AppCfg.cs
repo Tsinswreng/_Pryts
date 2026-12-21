@@ -6,15 +6,16 @@ using Pryts.Client.Infra.Cfg;
 
 using Tsinswreng.CsCore;
 using Tsinswreng.CsCfg;
-using Tsinswreng.CsCfg.Json;
+using Tsinswreng.CsCfg.Jsonr;
 
 [Doc($$"""
 本應用的客戶端配置門面（CsCfg 的分層訪問器）。
 
 *雙源*: 兩份配置檔疊在一起, 只讀那份在前——
 
-1. 出廠那份: 由啟動參數 `--cfg <路徑>` 指定; 沒給時用用戶資料目錄（`Data/`）下的 `App.jsonc`。
-   開發者手寫, 只讀。內容是 JSONC，即允許 `//` 註釋與尾隨逗號。可以不存在, 不存在就是空源。
+1. 出廠那份: 由啟動參數 `--cfg <路徑>` 指定; 沒給時用用戶資料目錄（`Data/`）下的 `App.json`。
+   開發者手寫, 只讀。內容是 jsonr，副檔名仍是 `.json`（照 TswgCsTpl_App 模板規範：
+   `//` 註釋、尾隨逗號、`R"詞(…)詞"` 原生字串）。可以不存在, 不存在就是空源。
 2. 日常那份: GUI 保存的那份, 唯一可寫源。位置由出廠配置的引導鍵決定。
 
 *為何要分兩份*: 手寫那份要能放註釋、要能原樣留在版本庫裡; 而程序存檔是整份重寫,
@@ -26,10 +27,6 @@ using Tsinswreng.CsCfg.Json;
 
 *哪些事屬於本類而不屬於庫*: 檔名、兩份檔誰是只讀誰是可寫、日常檔的位置由哪個配置鍵決定。
 庫只知道「源」「優先級」「唯一可寫源」; 這三件事是本應用的決定, 所以裝配寫在這裡。
-
-*為何不用 jsonr*: 本地庫已把 jsonr 從 CsCfg 拆出並改為獨立的 CsJsonr 套件,
-CsCfg.Json 的讀者本身已開啟 `JsonCommentHandling.Skip` 與尾隨逗號,
-故配置檔不再需要經 jsonr 轉一層。
 
 #Eg[
 	```cs
@@ -48,7 +45,7 @@ public partial class AppCfg : LayeredCfgAccessor{
 	public static AppCfg Inst { get; } = new();
 
 	[Doc("開發者手寫的出廠配置檔名，位於用戶資料目錄（`Data/`）下。可以不存在。內容是 JSONC。")]
-	public const str RoCfgFileName = "App.jsonc";
+	public const str RoCfgFileName = "App.json";
 
 	[Doc("出廠那份源的技術標識; 設定頁據此顯示「這一項由誰提供」。")]
 	public const str RoSrcName = "file";
@@ -80,9 +77,9 @@ public partial class AppCfg : LayeredCfgAccessor{
 	工作目錄層配置檔的慣用檔名; 放在會話工作目錄下, 覆蓋全域兩層。
 
 	*命名照需求文書的說明檔慣例*: AGENTS.md 之類的項目級約定都放工作目錄根,
-	配置的同居者用 `.pryts.jsonc` 這種點前綴名, 與項目檔案明顯區分。
+	配置的同居者用 `.pryts.json` 這種點前綴名, 與項目檔案明顯區分。
 	""")]
-	public const str WsCfgFileName = ".pryts.jsonc";
+	public const str WsCfgFileName = ".pryts.json";
 
 	[Doc(@$"工作目錄層的讀者; 沒接這一層時爲 null。這一層唯讀——項目配置由人手維護, 界面不改它。")]
 	public ICfgReader? WsCfg { get; private set; }
@@ -128,7 +125,7 @@ public partial class AppCfg : LayeredCfgAccessor{
 
 	[Doc($$"""
 	從命令列參數取出 `--cfg <路徑>`。
-	*兩種寫法都認*：`--cfg a/b.jsonc` 與 `--cfg=a/b.jsonc`。
+	*兩種寫法都認*：`--cfg a/b.json` 與 `--cfg=a/b.json`。
 	沒給就回 null，由 {{nameof(Setup)}} 退回到用戶資料目錄下的默認檔名。
 	#Prm[{{nameof(Args)}}][命令列參數，不含程式本身的路徑。]
 	#Throw[{{nameof(ArgumentException)}}][`--cfg` 後面沒有值時。]
@@ -136,8 +133,8 @@ public partial class AppCfg : LayeredCfgAccessor{
 	public static partial str? ParseRoCfgPath(IList<str> Args);
 
 	[Doc("開一份只讀源，並把 JSON 的語法錯誤換成含檔名與行列的訊息。")]
-	private static partial JsonFileCfgReader OpenReader(str Path);
+	private static partial JsonrFileCfgReader OpenReader(str Path);
 
 	[Doc("開一份可寫源；錯誤處置同 OpenReader。")]
-	private static partial JsonFileCfgAccessor OpenAccessor(str Path);
+	private static partial JsonrFileCfgAccessor OpenAccessor(str Path);
 }

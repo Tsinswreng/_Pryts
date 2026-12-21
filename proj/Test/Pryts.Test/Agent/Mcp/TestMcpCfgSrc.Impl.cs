@@ -53,7 +53,7 @@ public partial class TestMcpTools{
 
 	public partial async Task<nil> CfgSrc_BrokenJson_EmptyWithWarning(obj? O){
 		var T = Assert.IsTrue;
-		var Src = MkSrc("[{");
+		var Src = MkSrcScalar("[{");
 
 		var Servers = Src.Servers;
 
@@ -91,13 +91,14 @@ public partial class TestMcpTools{
 	public partial async Task<nil> CfgSrc_ReReadsAndClearsWarnings(obj? O){
 		var T = Assert.IsTrue;
 		var Reader = new DictCfgReader();
+		// 壞 JSON: 字符串種子(值模型裏不是清單)→ 配置源記警告後回空。
 		Reader.Dict[nameof(KeysAppCfg.McpServers)] = "[{";
 		var Src = new SvcMcpCfgSrc(Reader);
 
 		_ = Src.Servers;
 		T(Src.Warnings.Count == 1, "第一次應有警告");
 
-		Reader.Dict[nameof(KeysAppCfg.McpServers)] = """[{"name":"a","command":"b"}]""";
+		Reader.Dict[nameof(KeysAppCfg.McpServers)] = Client.SettingsTestKit.JsonToList("""[{"name":"a","command":"b"}]""");
 		var Servers = Src.Servers;
 
 		T(Servers.Count == 1, "改配置後應重讀出新清單");
@@ -105,9 +106,20 @@ public partial class TestMcpTools{
 		return NIL;
 	}
 
+	private static SvcMcpCfgSrc MkSrcScalar(str Raw){
+		var Reader = new DictCfgReader();
+		Reader.Dict[nameof(KeysAppCfg.McpServers)] = Raw;
+		return new SvcMcpCfgSrc(Reader);
+	}
+
 	private static partial SvcMcpCfgSrc MkSrc(str Json){
 		var Reader = new DictCfgReader();
-		Reader.Dict[nameof(KeysAppCfg.McpServers)] = Json;
+		// McpServers 是 KeyNode<obj?>: 種子 JSON 先轉值模型清單再落鍵(壞 JSON 保留字符串觸發警告路徑)。
+		try{
+			Reader.Dict[nameof(KeysAppCfg.McpServers)] = Client.SettingsTestKit.JsonToList(Json) ?? (obj?)Json;
+		}catch(System.Text.Json.JsonException){
+			Reader.Dict[nameof(KeysAppCfg.McpServers)] = Json;
+		}
 		return new SvcMcpCfgSrc(Reader);
 	}
 }

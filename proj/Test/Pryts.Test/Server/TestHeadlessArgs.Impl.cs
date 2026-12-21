@@ -133,13 +133,13 @@ public partial class TestHeadless {
 	public partial async Task<nil> Args_SysPrompt_And_Cfg_Parsed(obj? O) {
 		var T = Assert.IsTrue;
 		var Ok = HeadlessArgs.TryParse(
-			["--run", "你好", "--sys-prompt", "你是一隻貓", "--cfg", "C:/x.jsonc"],
+			["--run", "你好", "--sys-prompt", "你是一隻貓", "--cfg", "C:/x.json"],
 			out var Parsed,
 			out var Error
 		);
 		T(Ok, $"應解析成功，錯誤：{Error}");
 		T(Parsed.SysPrompt == "你是一隻貓", $"系統提示應保留，實際 '{Parsed.SysPrompt}'");
-		T(Parsed.CfgPath == "C:/x.jsonc", $"配置路徑應保留，實際 '{Parsed.CfgPath}'");
+		T(Parsed.CfgPath == "C:/x.json", $"配置路徑應保留，實際 '{Parsed.CfgPath}'");
 		return NIL;
 	}
 

@@ -8,7 +8,8 @@ using Pryts.Core;
 
 using System.Text.Json;
 using Tsinswreng.CsCfg;
-using Tsinswreng.CsCfg.Json;
+using Tsinswreng.CsCfg.Jsonr;
+using Tsinswreng.CsJsonr;
 
 public partial class AppCfg{
 
@@ -69,9 +70,13 @@ public partial class AppCfg{
 		return null;
 	}
 
-	private static partial JsonFileCfgReader OpenReader(str Path){
+	private static partial JsonrFileCfgReader OpenReader(str Path){
 		try{
-			return new JsonFileCfgReader(Path, RoSrcName);
+			return new JsonrFileCfgReader(Path, RoSrcName);
+		}
+		catch(JsonrException Ex){
+			// jsonr 的語法錯誤帶行列號; 包上檔名讓手寫配置的人找得到出錯處。
+			throw new InvalidOperationException($"{Path} 第 {Ex.Line} 行第 {Ex.Col} 列：{Ex.Message}", Ex);
 		}
 		catch(JsonException Ex){
 			throw new InvalidOperationException($"{Path}：{Ex.Message}", Ex);
@@ -94,10 +99,14 @@ public partial class AppCfg{
 			return;
 		}
 
-		// 3: 壞 JSON 按「沒有這一層」處理並記警告: 打不開會話比少幾個覆蓋嚴重。
-		JsonFileCfgReader Ws;
+		// 3: 壞 jsonr 按「沒有這一層」處理並記警告: 打不開會話比少幾個覆蓋嚴重。
+		JsonrFileCfgReader Ws;
 		try{
-			Ws = new JsonFileCfgReader(Path, WsSrcName);
+			Ws = new JsonrFileCfgReader(Path, WsSrcName);
+		}
+		catch(JsonrException Ex){
+			AppLog.Warn($"工作目錄配置 '{Path}' 第 {Ex.Line} 行第 {Ex.Col} 列不是合法 jsonr, 忽略這一層：{Ex.Message}");
+			return;
 		}
 		catch(JsonException Ex){
 			AppLog.Warn($"工作目錄配置 '{Path}' 不是合法 JSON, 忽略這一層：{Ex.Message}");
@@ -124,9 +133,12 @@ public partial class AppCfg{
 		WsCfgPath = "";
 	}
 
-	private static partial JsonFileCfgAccessor OpenAccessor(str Path){
+	private static partial JsonrFileCfgAccessor OpenAccessor(str Path){
 		try{
-			return new JsonFileCfgAccessor(Path, RwSrcName);
+			return new JsonrFileCfgAccessor(Path, RwSrcName);
+		}
+		catch(JsonrException Ex){
+			throw new InvalidOperationException($"{Path} 第 {Ex.Line} 行第 {Ex.Col} 列：{Ex.Message}", Ex);
 		}
 		catch(JsonException Ex){
 			throw new InvalidOperationException($"{Path}：{Ex.Message}", Ex);

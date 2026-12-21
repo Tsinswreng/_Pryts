@@ -98,37 +98,53 @@ public static partial class ModelCatalog{
 				R.Status = EProvidersProbeStatus.Invalid;
 				return R;
 			}
-			var Declared = 0;
-			var Loaded = 0;
-			foreach(var Prop in Root.EnumerateObject()){
-				if(str.IsNullOrWhiteSpace(Prop.Name)){
-					continue;
-				}
-				Declared++;
-				if(Prop.Value.ValueKind == JsonValueKind.Object){
-					var BaseUrl = ReadStr(Prop.Value, "baseUrl") ?? "";
-					if(!str.IsNullOrWhiteSpace(BaseUrl)){
-						Loaded++;
-					}
-				}
-			}
-			R.Declared = Declared;
-			R.Loaded = Loaded;
-			R.Status = Declared == 0 ? EProvidersProbeStatus.Empty : EProvidersProbeStatus.Ok;
-			return R;
+			// 字符串版只做形狀判定: 對象根交對象版統計, 保持兩版計數口徑一致。
+			return ProbeProvidersObj(ToValueModel(Root) as IDictionary<str, obj?>);
 		}catch(JsonException){
 			R.Status = EProvidersProbeStatus.Invalid;
 			return R;
 		}
 	}
 
+	[Doc("JsonElement → 值模型(與 jsonr 讀者解碼後同構); 僅字符串版入口轉接用。")]
+	static obj? ToValueModel(JsonElement El){
+		switch(El.ValueKind){
+			case JsonValueKind.Object:
+				var D = new Dictionary<str, obj?>(StringComparer.Ordinal);
+				foreach(var P in El.EnumerateObject()){
+					D[P.Name] = ToValueModel(P.Value);
+				}
+				return D;
+			case JsonValueKind.Array:
+				var L = new List<obj?>();
+				foreach(var I in El.EnumerateArray()){
+					L.Add(ToValueModel(I));
+				}
+				return L;
+			case JsonValueKind.String:
+				return El.GetString();
+			case JsonValueKind.Number:
+				return El.TryGetInt64(out var Lv) ? Lv : El.GetDouble();
+			case JsonValueKind.True:
+				return true;
+			case JsonValueKind.False:
+				return false;
+			default:
+				return null;
+		}
+	}
+
 	public static partial ModelCatalogCtx Load(ICfgReader Cfg){
+		// Providers/Models 是 KeyNode<obj?>: 用無泛型 TryGet 拿讀者回的原生對象,
+		// 不再經字符串與二次解析。
+		Cfg.TryGet(KeysAppCfg.Providers, out var ProvidersVal, out _);
+		Cfg.TryGet(KeysAppCfg.Models, out var ModelsVal, out _);
 		return new ModelCatalogCtx{
-			ProvidersJson = Cfg.Get(KeysAppCfg.Providers),
+			ProvidersObj = ProvidersVal as IDictionary<str, obj?>,
 			DefaultProvider = Cfg.Get(KeysAppCfg.DefaultProvider),
 			FallbackBaseUrl = Cfg.Get(KeysAppCfg.ApiBaseUrl),
 			FallbackApiKey = Cfg.Get(KeysAppCfg.ApiKey),
-			FallbackModelsJson = Cfg.Get(KeysAppCfg.Models),
+			FallbackModelsList = ModelsVal as IList<obj?>,
 			GlobalContextWindow = Cfg.Get(KeysAppCfg.ContextWindow),
 		};
 	}
@@ -199,7 +215,7 @@ public static partial class ModelCatalog{
 	合成清單的條目 Provider 已回填, 與正式清單同一形狀, 消費端不必區分來源。
 	""")]
 	static IList<ProviderProfile> Effective(ModelCatalogCtx Ctx){
-		var Parsed = ParseProviders(Ctx.ProvidersJson);
+		var Parsed = ParseProvidersObj(Ctx.ProvidersObj);
 		if(Parsed.Count > 0){
 			return Parsed;
 		}
@@ -211,7 +227,7 @@ public static partial class ModelCatalog{
 		// (接入層一直回寫 reasoning_content), 「欠聲明不支援」的新條目原則只約束新供應商新條目,
 		// 不能反過來砍既有功能——兼容層的目的就是零改動照舊工作。
 		// 舊 Models 鍵的條目形狀沒有思考欄位, 這裏統一回填 true; 工具/圖片維持全局默認(真/假)。
-		var Models = Parse(Ctx.FallbackModelsJson);
+		var Models = ParseList(Ctx.FallbackModelsList);
 		foreach(var M in Models){
 			M.Provider = "default";
 			M.SupportsThinking = true;
@@ -365,6 +381,153 @@ public static partial class ModelCatalog{
 				JsonValueKind.False => false,
 				_ => null,
 			};
+		}
+		return null;
+	}
+
+	// ── 對象版(原生字典/清單)入口與工具 ──
+	// 配置鍵改爲 KeyNode<obj?> 後, 讀者直接回 IDictionary/IList(jsonr 解碼的值模型),
+	// 不再經字符串與 JsonDocument 二次解析。以下工具與 JsonElement 版語義一一對應:
+	// 鍵名大小寫不敏感、壞項跳過記警告、缺席回 null 由呼叫方給默認。
+
+	public static partial IList<ModelEntry> ParseList(IList<obj?>? List){
+		var R = new List<ModelEntry>();
+		if(List is null){
+			return R;
+		}
+		foreach(var Item in List){
+			if(Item is not IDictionary<str, obj?> Obj){
+				AppLog.Warn($"Model list entry is not an object (got {Item?.GetType().Name ?? "null"}); skipped.");
+				continue;
+			}
+			var Entry = ReadModelEntryObj(Obj);
+			if(Entry is not null){
+				R.Add(Entry);
+			}
+		}
+		return R;
+	}
+
+	public static partial IList<ProviderProfile> ParseProvidersObj(IDictionary<str, obj?>? Obj){
+		var R = new List<ProviderProfile>();
+		if(Obj is null || Obj.Count == 0){
+			return R;
+		}
+		foreach(var (Name, Value) in Obj){
+			var Profile = ReadProviderObj(Name, Value);
+			if(Profile is not null){
+				R.Add(Profile);
+			}
+		}
+		return R;
+	}
+
+	public static partial ProvidersProbeResult ProbeProvidersObj(IDictionary<str, obj?>? Obj){
+		var R = new ProvidersProbeResult{Status = EProvidersProbeStatus.Empty};
+		// 配了值但根本不是物件字典(字符串/清單/標量): 壞配置, 報 Invalid——
+		// 值模型下「壞 JSON」的等價形態(jsonr 讀者解碼成功但形狀錯)。
+		if(Obj is null){
+			return R;
+		}
+		var Declared = 0;
+		var Loaded = 0;
+		foreach(var (Name, Value) in Obj){
+			if(str.IsNullOrWhiteSpace(Name)){
+				continue;
+			}
+			Declared++;
+			if(Value is not IDictionary<str, obj?>){
+				// 供應商的值不是物件: 這一項壞了, 整體按 Invalid 口徑走(部分壞=不可解析)。
+				R.Status = EProvidersProbeStatus.Invalid;
+				return R;
+			}
+			if((Value as IDictionary<str, obj?>)! is { } Fields
+				&& DictTryGet(Fields, "baseUrl") is str BaseUrl
+				&& !str.IsNullOrWhiteSpace(BaseUrl)){
+				Loaded++;
+			}
+		}
+		R.Declared = Declared;
+		R.Loaded = Loaded;
+		R.Status = Declared == 0 ? EProvidersProbeStatus.Empty : EProvidersProbeStatus.Ok;
+		return R;
+	}
+
+
+	[Doc("對象版: 讀一個供應商條目; 語義同 JsonElement 版(名空白/形狀不對/缺 baseUrl 跳過並記警告)。")]
+	static ProviderProfile? ReadProviderObj(str Name, obj? Value){
+		if(str.IsNullOrWhiteSpace(Name)){
+			AppLog.Warn("Provider entry has an empty name; skipped.");
+			return null;
+		}
+		if(Value is not IDictionary<str, obj?> Fields){
+			AppLog.Warn($"Provider `{Name}` is not an object (got {Value?.GetType().Name ?? "null"}); skipped.");
+			return null;
+		}
+		if(DictTryGet(Fields, "baseUrl") is not str BaseUrl || str.IsNullOrWhiteSpace(BaseUrl)){
+			AppLog.Warn($"Provider `{Name}` has no `baseUrl`; skipped. A provider without a base URL cannot serve any request.");
+			return null;
+		}
+		var R = new ProviderProfile{
+			Name = Name,
+			BaseUrl = BaseUrl,
+			ApiKey = DictTryGet(Fields, "apiKey") as str ?? "",
+			ApiKeyEnv = DictTryGet(Fields, "apiKeyEnv") as str ?? "",
+			DisplayName = DictTryGet(Fields, "displayName") as str ?? "",
+			DefaultContextWindow = DictI64(Fields, "defaultContextWindow"),
+		};
+		// models 可省; 省略或形狀不對當空清單(該供應商只剩透傳語義), 不整個丟棄。
+		if(DictTryGet(Fields, "models") is IList<obj?> ModelsList){
+			foreach(var Item in ModelsList){
+				if(Item is not IDictionary<str, obj?> Obj){
+					AppLog.Warn($"Provider `{Name}` has a model entry that is not an object (got {Item?.GetType().Name ?? "null"}); skipped.");
+					continue;
+				}
+				var Entry = ReadModelEntryObj(Obj);
+				if(Entry is not null){
+					Entry.Provider = Name;
+					R.Models.Add(Entry);
+				}
+			}
+		}
+		return R;
+	}
+
+	[Doc("對象版: 讀一個模型條目; 沒有非空 id 回 null(已記警告), 其餘欄位盡量讀。")]
+	static ModelEntry? ReadModelEntryObj(IDictionary<str, obj?> Obj){
+		if(DictTryGet(Obj, "id") is not str Id || Id.Length == 0){
+			AppLog.Warn("Model list entry has no `id`; skipped.");
+			return null;
+		}
+		return new ModelEntry{
+			Id = Id,
+			Name = DictTryGet(Obj, "name") as str ?? "",
+			ContextWindow = DictI64(Obj, "contextWindow"),
+			SupportsTools = DictTryGet(Obj, "supportsTools") as bool? ?? true,
+			SupportsImages = DictTryGet(Obj, "supportsImages") as bool? ?? false,
+			SupportsThinking = DictTryGet(Obj, "supportsThinking") as bool? ?? false,
+		};
+	}
+
+	[Doc("對象版取整數成員: i64 直接用, f64/字符串可解析者也接受; 其餘回 0(由呼叫方給默認)。")]
+	static i64 DictI64(IDictionary<str, obj?> Obj, str Name){
+		var V = DictTryGet(Obj, Name);
+		if(V is i64 L){ return L; }
+		if(V is f64 D){ return (i64)D; }
+		if(V is str S && i64.TryParse(S, out var P)){ return P; }
+		return 0;
+	}
+
+	[Doc($"""
+	對象版取成員: 鍵名大小寫不敏感(與 JsonElement 版同一理由)。
+	jsonr 解碼的值模型: 字串是 str、整數是 i64、布林是 bool;
+	型別不對時回 null, 由呼叫方按缺席處理。
+	""")]
+	static obj? DictTryGet(IDictionary<str, obj?> Obj, str Name){
+		foreach(var (K, V) in Obj){
+			if(str.Equals(K, Name, StringComparison.OrdinalIgnoreCase)){
+				return V;
+			}
 		}
 		return null;
 	}

@@ -1,3 +1,5 @@
+using Pryts.Test.Client;
+
 namespace Pryts.Test.Config;
 
 using Pryts.Biz.Agent;
@@ -344,14 +346,14 @@ public partial class TestConfigArch {
 				[nameof(KeysAppCfg.WebAllowPrivate)] = false,
 				[nameof(KeysAppCfg.McpServers)] = "[]",
 				[nameof(KeysAppCfg.SubagentMaxPerSess)] = 4,
-				[nameof(KeysAppCfg.RwCfgPath)] = "App.Rw.jsonc",
+				[nameof(KeysAppCfg.RwCfgPath)] = "App.Rw.json",
 				[nameof(KeysAppCfg.Cwd)] = "",
 				[nameof(KeysAppCfg.Lang)] = "zh-Hant",
 			},
 		};
 	}
 
-	[Doc("寫一份工作目錄層 .pryts.jsonc；會混入安全鍵以測試白名單。")]
+	[Doc("寫一份工作目錄層 .pryts.json；會混入安全鍵以測試白名單。")]
 	static void WriteWsCfg(str Dir, str Model = "ws-model", i32 MaxSteps = 5) {
 		var Json = $$"""
 		{
@@ -410,7 +412,7 @@ public partial class TestConfigArch {
 			T(Reader.Get(KeysAppCfg.WebAllowPrivate) == false, "WebAllowPrivate 不得被覆蓋");
 			T(Reader.Get(KeysAppCfg.McpServers) == "[]", "McpServers 不得被覆蓋");
 			T(Reader.Get(KeysAppCfg.SubagentMaxPerSess) == 4, "SubagentMaxPerSess 不得被覆蓋");
-			T(Reader.Get(KeysAppCfg.RwCfgPath) == "App.Rw.jsonc", "RwCfgPath 不得被覆蓋");
+			T(Reader.Get(KeysAppCfg.RwCfgPath) == "App.Rw.json", "RwCfgPath 不得被覆蓋");
 			T(Reader.Get(KeysAppCfg.Cwd) == "", "Cwd 不得被覆蓋");
 			T(Reader.Get(KeysAppCfg.Lang) == "zh-Hant", "Lang 不得被覆蓋");
 
@@ -620,7 +622,7 @@ public partial class TestConfigArch {
 		var Cfg = new FakeCfgReader {
 			Values = new(StringComparer.Ordinal) {
 				[nameof(KeysAppCfg.Model)] = "m1",
-				[nameof(KeysAppCfg.Models)] = """[{"id":"m1","name":"M1"}]""",
+				[nameof(KeysAppCfg.Models)] = Client.SettingsTestKit.JsonToList("""[{"id":"m1","name":"M1"}]"""),
 				[nameof(KeysAppCfg.Providers)] = "",
 				[nameof(KeysAppCfg.DefaultProvider)] = "",
 				[nameof(KeysAppCfg.ContextWindow)] = 100000L,
@@ -675,7 +677,7 @@ public partial class TestConfigArch {
 		var Cfg = new FakeCfgReader {
 			Values = new(StringComparer.Ordinal) {
 				[nameof(KeysAppCfg.Model)] = "m1",
-				[nameof(KeysAppCfg.Models)] = """[{"id":"m1","name":"M1"}]""",
+				[nameof(KeysAppCfg.Models)] = Client.SettingsTestKit.JsonToList("""[{"id":"m1","name":"M1"}]"""),
 				[nameof(KeysAppCfg.Providers)] = "",
 				[nameof(KeysAppCfg.DefaultProvider)] = "",
 				[nameof(KeysAppCfg.ContextWindow)] = 100000L,
@@ -708,15 +710,15 @@ public partial class TestConfigArch {
 			var Lang = new DirLangPackSrc(Paths);
 			T(CwdPath.SameDir(Lang.Dir, Path.Combine(Root, "Languages")), $"語言包應在 GetBaseDir/Languages，實際 {Lang.Dir}");
 
-			// 2: AppCfg 的 App.Rw.jsonc 在 Data。
+			// 2: AppCfg 的 App.Rw.json 在 Data。
 			var Cfg = new AppCfg();
 			Cfg.Setup(Paths);
 			Cfg.SetNoSave(KeysAppCfg.Model, "data-model");
 			await Cfg.Save(CT.None);
-			var RwPath = Path.Combine(Data, "App.Rw.jsonc");
-			T(File.Exists(RwPath), $"App.Rw.jsonc 應在 Data 下：{RwPath}");
+			var RwPath = Path.Combine(Data, "App.Rw.json");
+			T(File.Exists(RwPath), $"App.Rw.json 應在 Data 下：{RwPath}");
 			T(CwdPath.SameDir(Cfg.RwCfgPath, RwPath), $"RwCfgPath 應指向 Data：{Cfg.RwCfgPath}");
-			T(!File.Exists(Path.Combine(Root, "App.Rw.jsonc")), "配置不應寫回 GetBaseDir");
+			T(!File.Exists(Path.Combine(Root, "App.Rw.json")), "配置不應寫回 GetBaseDir");
 
 			// 3: 檔案日誌在 Data/logs。
 			var Log = new FileLogger { FileName = "probe.log", AppPaths = Paths };

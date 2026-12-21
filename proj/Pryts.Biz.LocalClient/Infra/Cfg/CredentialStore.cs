@@ -9,7 +9,7 @@ using Tsinswreng.CsCore;
 本地端的檔案憑證儲存：放在 {{nameof(IAppPaths.GetDataDir)}} 下的 `credentials.json`。
 
 *為何是 Data*: 用戶資料目錄才是不隨程式安裝位置改變、也不進版控的可寫位置；
-秘密不進 `App.Rw.jsonc`，設定頁只保存 `apiKeyEnv` 引用名。
+秘密不進 `App.Rw.json`，設定頁只保存 `apiKeyEnv` 引用名。
 *最小實現*: 只需按引用名查／寫／清；不做列舉與 UI 回顯，介面形狀保持可替換成系統金鑰庫。
 """)]
 public partial class FileCredentialStore : ICredentialStore {

@@ -8,7 +8,7 @@ using Tsinswreng.CsCfg.Json;
 [Doc($$"""
 服務端的配置門面。
 
-*單源*：只有 `ServerCfg.jsonc` 一份，落在用戶資料目錄（`Data/`）。
+*單源*：只有 `ServerCfg.json` 一份，落在用戶資料目錄（`Data/`）。
 服務端的配置由運維改檔案，不經程序寫入，所以沒有可寫源——
 `TrySetNoSave` 與 `RmPathNoSave` 在這一層一律回 false，`Save` 是 no-op。
 
@@ -19,7 +19,7 @@ using Tsinswreng.CsCfg.Json;
 日後要加「環境變量源」或「密鑰源」時只是多一個 `AddSrc`，接口與呼叫方都不用改。
 
 *沒有 Microsoft.Extensions.Configuration*：ASP.NET 自帶那套配置在本服務端不使用，
-`ServerCfg.jsonc` 就是唯一來源。好處是取值能區分「沒有這個鍵」與「明確設成 null」，
+`ServerCfg.json` 就是唯一來源。好處是取值能區分「沒有這個鍵」與「明確設成 null」，
 壞處是環境變量不會自動覆蓋，要就自己給源。
 
 #Eg[
@@ -37,7 +37,7 @@ public partial class ServerCfg : LayeredCfgAccessor {
 	public static ServerCfg Inst { get; } = new();
 
 	[Doc("配置檔名；位於用戶資料目錄。")]
-	public const str CfgFileName = "ServerCfg.jsonc";
+	public const str CfgFileName = "ServerCfg.json";
 
 	[Doc("源的技術標識；多源裝配時它就是「由誰接管」的依據。")]
 	public const str SrcName = "file";

@@ -11,7 +11,7 @@ public partial class ServerCfg{
 		// 門面的名字: 事件負載與日誌裡用它標識「這一層」
 		Name = "server";
 
-		// 配置檔放用戶資料目錄；目錄不存在時先建好，讓運維有地方放 ServerCfg.jsonc。
+		// 配置檔放用戶資料目錄；目錄不存在時先建好，讓運維有地方放 ServerCfg.json。
 		var Dir = AppPaths.GetDataDir();
 		Directory.CreateDirectory(Dir);
 

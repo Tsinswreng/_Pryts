@@ -6,7 +6,7 @@ using Pryts.Core.Agent;
 using Tsinswreng.CsCfg;
 
 [Doc($$"""
-{{nameof(ISessCfgResolver)}} 的本地客戶端實現：全局兩層 ＋ 依會話工作目錄的 `.pryts.jsonc` 白名單層。
+{{nameof(ISessCfgResolver)}} 的本地客戶端實現：全局兩層 ＋ 依會話工作目錄的 `.pryts.json` 白名單層。
 
 *為何不再把工作目錄層掛到全局門面（審查架-3／功-6）*: 舊做法由 UI 在切換會話時呼叫
 `AppCfg.SetWorkspaceDir`，把進程唯一的一份配置門面切到某個目錄；快速切換或並行會話

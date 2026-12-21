@@ -30,13 +30,13 @@ public class KeysAppCfg : KeysDeclBase<KeysAppCfg>, IStaticKeysDecl {
 
 	[Doc("""
 	引導鍵：GUI 保存的那份配置檔的路徑。相對路徑以用戶資料目錄（Data）為基準，絕對路徑照用。
-	檔案內容是 JSONC，允許 `//` 註釋。
+	檔案內容是 jsonr（`//` 註釋＋R"詞(…)詞" 原生字串）。
 	它可以被開發者那份出廠配置改寫，所以實際位置要在讀過出廠配置之後才決定。
 
 	這裡的默認值是默認檔名的*唯一*出處：不再另設一個同名常量，
 	否則出廠檔把這個鍵設成空串時，就會有兩處都想決定「改用什麼檔名」。
 	""")]
-	public static KeyNode<str> RwCfgPath = Mk(null, [nameof(RwCfgPath)], "App.Rw.jsonc");
+	public static KeyNode<str> RwCfgPath = Mk(null, [nameof(RwCfgPath)], "App.Rw.json");
 
 	[Doc("模型供應商的接口基地址。OpenAI 兼容協議, 結尾不含斜線。")]
 	public static KeyNode<str> ApiBaseUrl = Mk(null, [nameof(ApiBaseUrl)], "https://api.deepseek.com");
@@ -53,16 +53,19 @@ public class KeysAppCfg : KeysDeclBase<KeysAppCfg>, IStaticKeysDecl {
 	public static KeyNode<str> Model = Mk(null, [nameof(Model)], "");
 
 	[Doc("""
-	可選模型清單, 內容是 JSON 陣列。
+	可選模型清單, 配置裏直接寫 JSON 陣列（原生對象, 不再是裝 JSON 的字符串）。
 
 	每項 `{ "id": "deepseek-v4.1-flash-1017", "name": "顯示名稱" }`;
-	空字串或 `[]` 表示未配置。解析不合法時只記警告, 由界面提示使用者重新設定。
+	空或 `[]` 表示未配置。解析不合法時只記警告, 由界面提示使用者重新設定。
 
 	*與 {{nameof(Providers)}} 的關係*: 這是舊的單供應商鍵; {{nameof(Providers)}} 配置了任何
 	供應商時以 {{nameof(Providers)}} 爲準, 本鍵只在兼容層(Providers 爲空)合成默認供應商時
 	提供模型清單。新配置建議直接寫 {{nameof(Providers)}}。
+
+	*取值*: 讀者回 `IList<obj?>`（每項是 `IDictionary<str, obj?>`）;
+	業務側用無泛型 `TryGet` 拿對象交 {{nameof(ModelCatalog)}} 解析。
 	""")]
-	public static KeyNode<str> Models = Mk(null, [nameof(Models)], "[]");
+	public static KeyNode<obj?> Models = Mk(null, [nameof(Models)]);
 
 	[Doc($$"""
 	多供應商模型配置; 內容是 JSON 對象: 供應商名 → 該供應商的配置。
@@ -90,16 +93,20 @@ public class KeysAppCfg : KeysDeclBase<KeysAppCfg>, IStaticKeysDecl {
 	唯一命中即用, 多處命中歸 {{nameof(DefaultProvider)}}, 零命中則掛在默認供應商名下
 	原樣透傳(兼容直接填供應商模型名的舊用法)。
 
-	*兼容*: 空字串或 `{}` 表示未配置, 此時自動合成名爲 `default` 的舊式供應商
+	*兼容*: 空或 `{}` 表示未配置, 此時自動合成名爲 `default` 的舊式供應商
 	(讀舊全局 {{nameof(ApiBaseUrl)}}／{{nameof(ApiKey)}}／{{nameof(Models)}} 三鍵),
 	現有配置零改動照常工作。
+
+	*配置形態*: 原生 JSON 對象（不再套字符串）——jsonr 配置裏可直接換行、加註釋地寫;
+	讀者回 `IDictionary<str, obj?>`, 業務側用無泛型 `TryGet` 拿對象交
+	{{nameof(ModelCatalog.ParseProvidersObj)}} 解析。
 
 	*金鑰存放*: 每個供應商只記 {{nameof(ProviderProfile.ApiKeyEnv)}} 引用名（例如
 	`DEEPSEEK_API_KEY`）；秘密存於本地憑證儲存（{{nameof(IAppPaths.GetDataDir)}} 下的
 	`credentials.json`）或同名環境變數，不寫入日常配置檔。舊版明文 `apiKey` 仍可讀取兼容；
 	設定頁載入時把它遷移到憑證儲存，保存時改寫為 `apiKeyEnv` 引用並清除明文。
 	""")]
-	public static KeyNode<str> Providers = Mk(null, [nameof(Providers)], "");
+	public static KeyNode<obj?> Providers = Mk(null, [nameof(Providers)]);
 
 	[Doc($$"""
 	默認供應商名; 空串表示用 {{nameof(Providers)}} 清單中的第一個。
@@ -147,12 +154,13 @@ public class KeysAppCfg : KeysDeclBase<KeysAppCfg>, IStaticKeysDecl {
 	public static KeyNode<str> Cwd = Mk(null, [nameof(Cwd)], "");
 
 	[Doc("""
-	MCP 伺服器清單, 內容是 JSON 陣列。
+	MCP 伺服器清單, 配置裏直接寫 JSON 陣列（原生對象）。
 
 	每項 `{ "name": "...", "command": "...", "args": ["..."], "cwd": "...", "env": {"K":"V"} }`;
-	空字串或 `[]` 表示不掛任何 MCP 伺服器。內容不合法時只記警告, 不讓應用起不來。
+	空或 `[]` 表示不掛任何 MCP 伺服器。內容不合法時只記警告, 不讓應用起不來。
+	讀者回 `IList<obj?>`（每項是 `IDictionary<str, obj?>`）。
 	""")]
-	public static KeyNode<str> McpServers = Mk(null, [nameof(McpServers)], "[]");
+	public static KeyNode<obj?> McpServers = Mk(null, [nameof(McpServers)]);
 
 	[Doc("同一會話最多同時存在幾個子智能體; 0 表示不限。")]
 	public static KeyNode<i32> SubagentMaxPerSess = Mk(null, [nameof(SubagentMaxPerSess)], 4);

@@ -34,7 +34,4 @@ public partial class SvcMcpCfgSrc : IMcpCfgSrc{
 
 	[Doc("記一條警告: 存進 Warnings 並寫進日誌。")]
 	private partial void Warn(str Message);
-
-	[Doc("讀字串成員; 不是物件或型別不符時回 null。")]
-	private static partial str? ReadStr(JsonElement Obj, str Name);
 }

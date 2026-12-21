@@ -96,8 +96,8 @@ public class ResolvedModel{
 湊成一份不可變輸入, 解析本身變成純函數, 測試與緩存(日後要做的話)都有抓手。
 """)]
 public class ModelCatalogCtx{
-	[Doc("`KeysAppCfg.Providers` 的原值; 空/壞表示走兼容層。")]
-	public str ProvidersJson {get;set;} = "";
+	[Doc("`KeysAppCfg.Providers` 的原值（讀者回的 `IDictionary<str, obj?>`）; null/空表示走兼容層。")]
+	public IDictionary<str, obj?>? ProvidersObj {get;set;}
 
 	[Doc("`KeysAppCfg.DefaultProvider` 的原值。")]
 	public str DefaultProvider {get;set;} = "";
@@ -108,8 +108,8 @@ public class ModelCatalogCtx{
 	[Doc("兼容層用的舊全局 `ApiKey`。")]
 	public str FallbackApiKey {get;set;} = "";
 
-	[Doc("兼容層用的舊全局 `Models` JSON。")]
-	public str FallbackModelsJson {get;set;} = "[]";
+	[Doc("兼容層用的舊全局 `Models` 清單（讀者回的 `IList<obj?>`）。")]
+	public IList<obj?>? FallbackModelsList {get;set;}
 
 	[Doc("全局 `ContextWindow` 鍵; 回退鏈的最後一級。")]
 	public i64 GlobalContextWindow {get;set;} = 200_000;
@@ -164,21 +164,44 @@ public static partial class ModelCatalog{
 	[Doc($$"""
 	解析舊式模型清單(`KeysAppCfg.Models` 的形狀, 但補讀能力欄位)。
 	*保留它的理由*: 界面下拉與兼容層都用這個形狀; 新代碼應優先走
-	{{nameof(ParseProviders)}}＋{{nameof(Flatten)}}。
-	#Prm[Json][模型清單 JSON; 空串或 `[]` 表示未配置。]
+	{{nameof(ParseProvidersObj)}}＋{{nameof(Flatten)}}。
+	#Prm[Json][模型清單 JSON 字符串（舊配置/測試用）; 空串或 `[]` 表示未配置。]
 	#Rtn[模型清單; 內容不合法時爲空清單(已記警告)。條目的 Provider 恆爲空, 由上層補。]
 	""")]
 	public static partial IList<ModelEntry> Parse(str Json);
 
 	[Doc($$"""
-	解析多供應商配置。
+	解析舊式模型清單——對象版(`KeysAppCfg.Models` 是 `KeyNode<obj?`,
+	讀者回 `IList<obj?>`, 每項是 `IDictionary<str, obj?>`)。
+	#Prm[List][讀者回的清單; null 當未配置。]
+	#Rtn[同 {{nameof(Parse)}}。]
+	""")]
+	public static partial IList<ModelEntry> ParseList(IList<obj?>? List);
+
+	[Doc($$"""
+	解析多供應商配置——對象版(`KeysAppCfg.Providers` 是 `KeyNode<obj?>`,
+	讀者回 `IDictionary<str, obj?>`: 供應商名 → 配置對象)。
+	#Prm[Obj][讀者回的對象; null 或空字典回空清單(兼容層由此觸發)。]
+	#Rtn[供應商清單(保持聲明順序), Name 已回填; 形狀不對的項跳過(已記警告)。]
+	""")]
+	public static partial IList<ProviderProfile> ParseProvidersObj(IDictionary<str, obj?>? Obj);
+
+	[Doc($$"""
+	解析多供應商配置——JSON 字符串版（舊配置/測試用）。
 	#Prm[Json][`KeysAppCfg.Providers` 的值; 空串或 `{}` 回空清單(兼容層由此觸發)。]
 	#Rtn[供應商清單(保持 JSON 順序), Name 已回填; 內容不合法時爲空清單(已記警告)。]
 	""")]
 	public static partial IList<ProviderProfile> ParseProviders(str Json);
 
 	[Doc($$"""
-	探測 `KeysAppCfg.Providers` 原值（不寫日誌，供設定頁狀態顯示）。
+	探測 `KeysAppCfg.Providers` 原值（不寫日誌，供設定頁狀態顯示）——對象版。
+	#Prm[Obj][讀者回的對象; null 視爲 Empty。]
+	#Rtn[探測結果；形狀不對為 Invalid，空物件為 Empty。]
+	""")]
+	public static partial ProvidersProbeResult ProbeProvidersObj(IDictionary<str, obj?>? Obj);
+
+	[Doc($$"""
+	探測 `KeysAppCfg.Providers` 原值（不寫日誌，供設定頁狀態顯示）——字符串版（舊配置/測試用）。
 	#Prm[Json][Providers 鍵的原值。]
 	#Rtn[探測結果；壞 JSON／根不對為 Invalid，空串或 `{}` 為 Empty。]
 	""")]

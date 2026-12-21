@@ -68,6 +68,8 @@
 			 核心不含任何格式知識，JSON 那包只提供編解碼器，兩者必須成對引用。 -->
 		<ProjectReference Include="$(TswgLibsDir)CsCfg/proj/Tsinswreng.CsCfg/Tsinswreng.CsCfg.csproj" />
 		<ProjectReference Include="$(TswgLibsDir)CsCfg/proj/Tsinswreng.CsCfg.Json/Tsinswreng.CsCfg.Json.csproj" />
+		<!-- jsonr：配置檔用人手寫的無轉義格式（照 TswgCsTpl_App 模板），讀寫經這一層。 -->
+		<ProjectReference Include="$(TswgLibsDir)CsCfg/proj/Tsinswreng.CsCfg.Jsonr/Tsinswreng.CsCfg.Jsonr.csproj" />
 	</ItemGroup>
 
 	<!-- ── 強類型 Id ──

@@ -6,7 +6,7 @@ using Tsinswreng.CsCfg;
 [Doc($$"""
 帶鍵過濾的配置讀者：只把通過白名單的鍵轉發給內層源。
 
-*用途*: 工作目錄層 `.pryts.jsonc` 必須經過 {{nameof(WsCfgPolicy)}} 過濾，
+*用途*: 工作目錄層 `.pryts.json` 必須經過 {{nameof(WsCfgPolicy)}} 過濾，
 禁止覆蓋權限模式、命令閘門、供應商端點／金鑰等安全鍵（審查安-1）。
 過濾在讀取邊界做，檔案內容本身不改寫。
 """)]

@@ -97,7 +97,7 @@ public partial class TestModelsCfg {
 		var ConfigPath = AppCfg.Inst.RwCfgPath;
 		T(File.Exists(ConfigPath), $"保存後應有日常配置檔：{ConfigPath}");
 		var Raw = File.ReadAllText(ConfigPath);
-		T(!Raw.Contains("sk-secret-test-123"), "App.Rw.jsonc 不可出現明文 apiKey");
+		T(!Raw.Contains("sk-secret-test-123"), "App.Rw.json 不可出現明文 apiKey");
 		T(Raw.Contains("apiKeyEnv") && Raw.Contains("DEEPSEEK_API_KEY"), "配置應只記 apiKeyEnv 引用");
 		T(!Raw.Contains("\"apiKey\""), "新寫的配置不再含明文 apiKey 欄位");
 
@@ -124,14 +124,14 @@ public partial class TestModelsCfg {
 		T(Vm.ModelOptions.SequenceEqual(["deepseek/chat", "local/qwen"]), "默認模型選項應來自實際模型清單");
 		T(Vm.DefaultProvider == "deepseek" && Vm.Model == "deepseek/chat", "未配置時應選清單中的有效預設值");
 
-		var Before = AppCfg.Inst.Get(KeysAppCfg.Providers);
+		AppCfg.Inst.TryGet(KeysAppCfg.Providers, out var Before, out _);
 		Vm.DefaultProvider = "not-exist";
 		Vm.Model = "deepseek/missing";
 		await Vm.SaveAsync(CancellationToken.None);
 		T(Vm.HasDefaultProviderError && Vm.DefaultProviderError.Contains("默認供應商"), $"默認供應商錯誤應標在欄位，實際：{Vm.DefaultProviderError}");
 		T(Vm.HasModelError && Vm.ModelError.Contains("默認模型"), $"默認模型錯誤應標在欄位，實際：{Vm.ModelError}");
 		T(Vm.StatusText.StartsWith("未保存"), $"非法引用不可保存，實際：{Vm.StatusText}");
-		T(AppCfg.Inst.Get(KeysAppCfg.Providers) == Before, "非法引用不可改寫 Providers");
+		T(AppCfg.Inst.TryGet(KeysAppCfg.Providers, out var After, out _) && After == Before, "非法引用不可改寫 Providers");
 		return NIL;
 	}
 
@@ -190,10 +190,12 @@ public partial class TestModelsCfg {
 		await Vm.SaveAsync(CancellationToken.None);
 		var Raw = File.ReadAllText(AppCfg.Inst.RwCfgPath);
 		T(!Raw.Contains("sk-old-plain"), "保存後日常配置不得再有明文");
-		using var Doc = JsonDocument.Parse(Raw);
-		var ProvidersJson = Doc.RootElement.GetProperty("Providers").GetString()!;
-		using var ProvidersDoc = JsonDocument.Parse(ProvidersJson);
-		var Legacy = ProvidersDoc.RootElement.GetProperty("legacy");
+		// 日常配置是 jsonr: 長字串會寫成 R"詞(…)詞" 原生字串, 先轉回 JSON 再用 JsonDocument 讀。
+		using var JsonStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Raw));
+		using var OutStream = new MemoryStream();
+		Tsinswreng.CsJsonr.Jsonr.Inst.ToJson(JsonStream, OutStream);
+		using var Doc = JsonDocument.Parse(OutStream.ToArray());
+		var Legacy = Doc.RootElement.GetProperty("Providers").GetProperty("legacy");
 		T(!Legacy.TryGetProperty("apiKey", out _), "保存後不再寫明文 apiKey 欄位");
 		T(Legacy.GetProperty("apiKeyEnv").GetString() == "LEGACY_API_KEY", "應改寫 apiKeyEnv 引用");
 		return NIL;

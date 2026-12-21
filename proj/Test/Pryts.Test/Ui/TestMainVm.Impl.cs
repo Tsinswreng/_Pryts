@@ -441,12 +441,12 @@ public partial class TestUi {
 	public partial Task<nil> MainVm_LoadCfg_UsesProviderCatalog(obj? O) {
 		var T = Assert.IsTrue;
 		var cfg = new FakeCfgReader();
-		cfg.Values["Providers"] = """
+		cfg.Values["Providers"] = Client.SettingsTestKit.JsonToDict("""
 			{
 			  "p1": { "baseUrl": "https://p1.test", "models": [ { "id": "m1", "name": "M One" } ] },
 			  "p2": { "baseUrl": "https://p2.test", "models": [ { "id": "m2", "name": "M Two" }, { "id": "m3", "name": "M Three" } ] }
 			}
-			""";
+			""")!;
 		cfg.Values["DefaultProvider"] = "p1";
 		cfg.Values["Model"] = "p2/m3";
 		cfg.Values["Cwd"] = "/tmp/cfg";

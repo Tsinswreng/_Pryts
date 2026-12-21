@@ -7,9 +7,10 @@ namespace Pryts.Test.Client;
 public partial class TestModelProviders{
 
 	// 測試用的兩供應商快照: same 在兩家都有, 只在 local 有。
+	// JSON 字符串經 JsonToDict 轉成讀者的值模型形狀(jsonr 解碼後同構)。
 	static ModelCatalogCtx MkCtx(str DefaultProvider = ""){
 		return new ModelCatalogCtx{
-			ProvidersJson = """
+			ProvidersObj = JsonToDict("""
 			{
 			  "deepseek": {
 			    "baseUrl": "https://api.deepseek.com/",
@@ -22,10 +23,43 @@ public partial class TestModelProviders{
 			    "models": [ { "id": "qwen" }, { "id": "same" } ]
 			  }
 			}
-			""",
+			"""),
 			DefaultProvider = DefaultProvider,
 			GlobalContextWindow = 200_000,
 		};
+	}
+
+	[Doc("測試工具: JSON 字符串 → 讀者的值模型字典(jsonr 解碼後的同構形狀)。")]
+	static IDictionary<str, obj?>? JsonToDict(str Json){
+		using var Doc = System.Text.Json.JsonDocument.Parse(Json);
+		return ToObj(Doc.RootElement) as IDictionary<str, obj?>;
+	}
+
+	static obj? ToObj(System.Text.Json.JsonElement El){
+		switch(El.ValueKind){
+			case System.Text.Json.JsonValueKind.Object:
+				var D = new Dictionary<str, obj?>(StringComparer.Ordinal);
+				foreach(var P in El.EnumerateObject()){
+					D[P.Name] = ToObj(P.Value);
+				}
+				return D;
+			case System.Text.Json.JsonValueKind.Array:
+				var L = new List<obj?>();
+				foreach(var I in El.EnumerateArray()){
+					L.Add(ToObj(I));
+				}
+				return L;
+			case System.Text.Json.JsonValueKind.String:
+				return El.GetString();
+			case System.Text.Json.JsonValueKind.Number:
+				return El.TryGetInt64(out var Lv) ? Lv : El.GetDouble();
+			case System.Text.Json.JsonValueKind.True:
+				return true;
+			case System.Text.Json.JsonValueKind.False:
+				return false;
+			default:
+				return null;
+		}
 	}
 
 	public partial void RegisterResolve(){

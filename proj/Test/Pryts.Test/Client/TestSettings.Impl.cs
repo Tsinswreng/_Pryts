@@ -52,7 +52,13 @@ public partial class TestModelsCfg {
 		foreach (var (Key, Value) in Seed) {
 			switch (Key) {
 				case nameof(KeysAppCfg.Providers):
-					AppCfg.Inst.SetNoSave(KeysAppCfg.Providers, Value);
+					// Providers 是 KeyNode<obj?>: 種子字符串(JSON)先轉值模型。
+					// 轉不出字典但本身是合法 JSON 標量(如 "\"x\"") → 保留原值,
+					// 落鍵後形狀不是物件字典, 對象版探測會報 Invalid(壞配置的等價形態)。
+					AppCfg.Inst.SetNoSave(
+						KeysAppCfg.Providers
+						,SettingsTestKit.JsonToDict(Value) ?? SettingsTestKit.JsonToScalar(Value) ?? (obj?)Value
+					);
 					break;
 				case nameof(KeysAppCfg.SubagentModelSelectionEnabled):
 					AppCfg.Inst.SetNoSave(KeysAppCfg.SubagentModelSelectionEnabled, Value == "true");
@@ -254,9 +260,11 @@ public partial class TestModelsCfg {
 	public partial async Task<nil> Settings_Load_InvalidProviders_ShowsError(obj? O) {
 		var T = Assert.IsTrue;
 		using var Tmp = new TempDir();
+		// 值模型下「壞 JSON」在讀者層已不可能; 「配了值但形狀不是物件」是它的等價壞配置。
+		// 種子 "not-an-object" 經 SetupCfg 落成字符串標量 → 對象版探測應報 Invalid。
 		var Vm = MkSettings(
 			Tmp
-			,(nameof(KeysAppCfg.Providers), "[{")
+			,(nameof(KeysAppCfg.Providers), "\"not-an-object\"")
 		);
 
 		T(Vm.HasSubagentCatalogError, "壞掉的 Providers 應顯示載入失敗");

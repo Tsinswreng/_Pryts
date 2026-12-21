@@ -22,7 +22,7 @@ public partial class SessCfgResolver {
 			return Global;
 		}
 
-		// 2: 檢查工作目錄下的 `.pryts.jsonc` 是否存在與何時改過。
+		// 2: 檢查工作目錄下的 `.pryts.json` 是否存在與何時改過。
 		var FilePath = Path.Combine(Full, AppCfg.WsCfgFileName);
 		bool Exists;
 		long Ticks;

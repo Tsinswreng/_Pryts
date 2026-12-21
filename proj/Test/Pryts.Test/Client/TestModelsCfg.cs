@@ -37,7 +37,7 @@ public partial class TestModelsCfg : Tester{
 	[Doc("供應商草稿隔離、逐欄驗證與套用改名同步默認引用。")]
 	public partial Task<nil> Settings_ProviderDraft_IsolatedValidatedApplied(obj? O);
 
-	[Doc("API 金鑰只寫不讀：秘密進 Data/credentials.json，App.Rw.jsonc 只寫 apiKeyEnv，不含明文。")]
+	[Doc("API 金鑰只寫不讀：秘密進 Data/credentials.json，App.Rw.json 只寫 apiKeyEnv，不含明文。")]
 	public partial Task<nil> Settings_ApiKey_WriteOnly_NoPlaintextInConfig(obj? O);
 
 	[Doc("默認供應商／模型只能指向實際已套用清單；非法引用保存被拒且欄位有錯誤。")]

@@ -73,7 +73,7 @@ public partial class HeadlessOutput {
 		// 1: 沒有金鑰是最常見的首次失敗；只丟配置鍵名等於叫人自己去翻代碼。
 		if (Message.Contains("ApiKey", StringComparison.Ordinal)
 			|| Message.Contains("config value is empty", StringComparison.OrdinalIgnoreCase)) {
-			return "[提示] 請在設定裏填 API 金鑰（App.Rw.jsonc 的 ApiKey），"
+			return "[提示] 請在設定裏填 API 金鑰（App.Rw.json 的 ApiKey），"
 				+ "或用 --cfg 指定含金鑰的配置檔。";
 		}
 
